@@ -46,6 +46,12 @@ jobs:
         continue-on-error: true
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The booley-release GitHub App opens automated release PRs in this
+          # repo (boldaxolotl/booley#3831). Trust its exact bot commit email in
+          # addition to the secret config's allowed_authors; commit content is
+          # still scanned and every other identity is checked normally.
+          BOOLEY_LEAK_GUARD_ALLOWED_AUTHORS: |
+            363449203+booley-release[[]bot[]]@users.noreply.github.com
           BOOLEY_LEAK_GUARD_CONFIG_B64: ${{ secrets.BOOLEY_LEAK_GUARD_CONFIG_B64 }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -59,6 +65,12 @@ jobs:
         id: scan-main
         continue-on-error: true
         env:
+          # The booley-release GitHub App opens automated release PRs in this
+          # repo (boldaxolotl/booley#3831). Trust its exact bot commit email in
+          # addition to the secret config's allowed_authors; commit content is
+          # still scanned and every other identity is checked normally.
+          BOOLEY_LEAK_GUARD_ALLOWED_AUTHORS: |
+            363449203+booley-release[[]bot[]]@users.noreply.github.com
           BOOLEY_LEAK_GUARD_CONFIG_B64: ${{ secrets.BOOLEY_LEAK_GUARD_CONFIG_B64 }}
         run: >-
           python .github/scripts/confidential_content_guard.py
