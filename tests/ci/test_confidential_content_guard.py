@@ -174,8 +174,10 @@ def test_workflow_allowlist_still_scans_release_app_content(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "email",
     [
-        # Glob brackets are escaped, so "[bot]" must match literally.
-        "363449203+booley-releasexbotx@users.noreply.github.com",
+        # An unescaped "[bot]" would be a one-character class matching this.
+        "363449203+booley-releaseb@users.noreply.github.com",
+        # Escaped brackets match only themselves, not other bracketed text.
+        "363449203+booley-release[app]@users.noreply.github.com",
         # A different App ID is a different identity.
         "1+booley-release[bot]@users.noreply.github.com",
     ],
