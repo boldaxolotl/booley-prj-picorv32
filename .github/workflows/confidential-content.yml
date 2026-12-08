@@ -72,6 +72,12 @@ jobs:
           BOOLEY_LEAK_GUARD_ALLOWED_AUTHORS: |
             363449203+booley-release[[]bot[]]@users.noreply.github.com
           BOOLEY_LEAK_GUARD_CONFIG_B64: ${{ secrets.BOOLEY_LEAK_GUARD_CONFIG_B64 }}
+          # Commits already on main whose author or committer identity is
+          # outside the allowlist. main's history is never rewritten, so only
+          # their identity check is waived; their content is still scanned.
+          # PR scans never see these commits, so this list is for the audit only.
+          BOOLEY_LEAK_GUARD_ACCEPTED_IDENTITY_COMMITS: |
+            d65afc1658504022bd5a6e14429903701752e4d7
         run: >-
           python .github/scripts/confidential_content_guard.py
           --repo . audit --rev HEAD
