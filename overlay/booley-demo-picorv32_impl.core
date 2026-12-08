@@ -10,10 +10,10 @@ filesets:
       - picorv32.v: {file_type: verilogSource}
   sdc:
     files:
-      - .booley/root-cores/constraints/asic_core.sdc: {file_type: SDC}
+      - .booley/constraints/asic_core.sdc: {file_type: SDC}
   xdc:
     files:
-      - .booley/root-cores/constraints/fpga_core.xdc: {file_type: xdc}
+      - .booley/constraints/fpga_core.xdc: {file_type: xdc}
 
 parameters:
   COMPRESSED_ISA:

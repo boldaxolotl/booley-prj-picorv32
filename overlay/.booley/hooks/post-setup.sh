@@ -1,28 +1,11 @@
 #!/usr/bin/env bash
 # Recreate generated inputs in a fresh checkout, linked worktree, or the Git-less
-# measurement checkout of `booley measure`.
+# measurement checkout of `booley measure`. Upstream PicoRV32's .gitignore
+# already ignores both firmware images.
 set -euo pipefail
 
 project_root="${BOOLEY_WORKTREE:-$(git rev-parse --show-toplevel)}"
 cd "$project_root"
-
-# Keep upstream PicoSoC cores out of Booley's core discovery without changing
-# any tracked upstream file. The marker and local exclude are both repeatable.
-touch picosoc/FUSESOC_IGNORE
-# FuseSoC roots fileset paths at the .core file, so the demo's cores sit at the
-# Project Root beside the upstream sources they name.
-for core in .booley/root-cores/*.core.in; do
-    name="$(basename "$core" .in)"; cp -f "$core" "booley-demo-$name"
-done
-# The measurement checkout has no .git, so there is no exclude file to update.
-if exclude_file="$(git rev-parse --git-path info/exclude 2>/dev/null)"; then
-    mkdir -p "$(dirname "$exclude_file")"
-    for entry in /picosoc/FUSESOC_IGNORE '/booley-demo-*.core'; do
-        if ! grep -qxF "$entry" "$exclude_file" 2>/dev/null; then
-            printf '%s\n' "$entry" >> "$exclude_file"
-        fi
-    done
-fi
 
 # Without the RISC-V toolchain the firmware images cannot be built. Skip them so
 # Targets that do not read them (lint, synth) still work; a simulation Target
