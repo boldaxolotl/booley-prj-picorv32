@@ -1,6 +1,6 @@
 CAPI=2:
-# Simulation Targets for PicoRV32. Stealth projection makes every fileset path
-# relative to the untouched upstream repository root.
+# Simulation Targets for PicoRV32. The post-setup hook copies this file to
+# the Project Root, where FuseSoC resolves its fileset paths.
 name: booley::picorv32:0
 description: Booley simulation targets for the PicoRV32 RISC-V CPU core
 

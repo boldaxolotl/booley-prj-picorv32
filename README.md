@@ -2,7 +2,7 @@
 
 ## Quick start
 
-Needs Booley 0.5.1 or later, Docker and a web browser.
+Needs Booley 0.6.0 or later, Docker and a web browser.
 [Install Booley](https://github.com/boldaxolotl/Booley#installation)
 (including `booley bootstrap`), then clone both repositories:
 
@@ -10,6 +10,12 @@ Needs Booley 0.5.1 or later, Docker and a web browser.
 git clone https://github.com/YosysHQ/picorv32
 cd picorv32
 git clone https://github.com/boldaxolotl/booley-prj-picorv32 .booley
+```
+
+On Booley 0.5.x, run this command before `booley init`.
+
+```bash
+git -C .booley switch -c demo-0.5 booley-0.5
 ```
 
 The demo's default Agent CLI is Codex, so sign in to Codex first
@@ -139,7 +145,9 @@ Some ideas to try next:
 - Strengthen the verification: more tests, coverage, or a stricter
   testbench.
 - Delete PicoRV32 and build your own design from scratch. The agent updates
-  the Targets in `.booley/cores` to match.
+  the Target templates in `.booley/root-cores/` to match. Run
+  `bash .booley/hooks/post-setup.sh` to refresh the generated
+  `booley-demo-*.core` files in the PicoRV32 checkout.
 
 For a bigger change, write the design down in a Markdown file first and
 point the agent at it, as the Zbb change does.
