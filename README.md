@@ -4,19 +4,22 @@
 
 Needs Booley 0.6.0 or later, Docker and a web browser.
 [Install Booley](https://github.com/boldaxolotl/Booley#installation)
-(including `booley bootstrap`), then clone both repositories:
+(including `booley bootstrap`), then clone both repositories and copy this
+repository's `overlay/` into PicoRV32 on a branch of its own:
 
 ```bash
 git clone https://github.com/YosysHQ/picorv32
+git clone https://github.com/boldaxolotl/booley-prj-picorv32
 cd picorv32
-git clone https://github.com/boldaxolotl/booley-prj-picorv32 .booley
+git switch -c booley-demo
+cp -R ../booley-prj-picorv32/overlay/. .
+git add -A
+git commit -m "Add the Booley demo"
 ```
 
-On Booley 0.5.x, run this command before `booley init`.
-
-```bash
-git -C .booley switch -c demo-0.5 booley-0.5
-```
+On Booley 0.5.x, follow
+[the `booley-0.5` README](https://github.com/boldaxolotl/booley-prj-picorv32/blob/booley-0.5/README.md)
+instead.
 
 The demo's default Agent CLI is Codex, so sign in to Codex first
 (`codex login`, or an OpenAI API key in your shell). Claude Code is listed too:
@@ -32,11 +35,11 @@ booley init
 
 `booley init` replaces the demo's `auth = "visitor"` in
 `.booley/booley.toml` with your agent sign-in choice, detected from your own
-logins. Review the change and commit it in the `.booley` checkout:
+logins. Review the change and commit it:
 
 ```bash
-git -C .booley diff
-git -C .booley commit -am "Record my Booley agent setup"
+git diff
+git commit -am "Record my Booley agent setup"
 ```
 
 Start the Sandbox:
@@ -98,7 +101,7 @@ error, every simulation test passes, and `synth_core` reports its area and
 timing. Booley's own code runs the measurement, not the agent: every Flow,
 in a clean checkout of the commit, the same way each time.
 
-In T3 Code, start a new thread on a new worktree, so `main` stays
+In T3 Code, start a new thread on a new worktree, so `booley-demo` stays
 untouched: T3 Code creates the worktree and its branch, and Booley prepares
 it, post-setup hook included. Then ask:
 
@@ -145,9 +148,7 @@ Some ideas to try next:
 - Strengthen the verification: more tests, coverage, or a stricter
   testbench.
 - Delete PicoRV32 and build your own design from scratch. The agent updates
-  the Target templates in `.booley/root-cores/` to match. Run
-  `bash .booley/hooks/post-setup.sh` to refresh the generated
-  `booley-demo-*.core` files in the PicoRV32 checkout.
+  the `booley-demo-*.core` Targets to match.
 
 For a bigger change, write the design down in a Markdown file first and
 point the agent at it, as the Zbb change does.
@@ -162,10 +163,13 @@ synthesis runs fast while still exercising Booley on a real design.
 This repository is both a runnable Booley demo and a reference for configuring
 Booley projects.
 
-Booley keeps its configuration in this separate repository. Setup adds only
-ignored files and local guidance links to the PicoRV32 checkout; no tracked
-upstream file is modified. In this repository, your `.booley` clone, setup
-records only your agent sign-in choice, which the Quick start has you commit.
+The demo's Booley files live in `overlay/`: the `.booley/` Booley Directory,
+the `booley-demo-*.core` Targets at the Project Root, and
+`picosoc/FUSESOC_IGNORE`, which keeps the upstream PicoSoC cores out of
+Target discovery. The Quick start commits them on the `booley-demo` branch,
+so no upstream file changes. Setup adds only ignored files and local guidance
+links, and records your agent sign-in choice in `.booley/booley.toml`, which
+the Quick start has you commit.
 
 ## Targets
 

@@ -4,11 +4,9 @@
 
 - `picorv32.v` contains the design. Unless the user says otherwise, treat the
   upstream cores, subprojects, scripts, firmware, and tests as read-only.
-- Keep Booley-owned files under `.booley/`. Root `AGENTS.md` and
-  `CLAUDE.md` are ignored local links; never commit Booley artifacts or EDA
-  output to the upstream repository.
-- Edit Target definitions in `.booley/root-cores/*.core.in` and run the
-  post-setup hook to refresh the generated `booley-demo-*.core` files.
+- Keep Booley-owned files under `.booley/`, except the `booley-demo-*.core`
+  Target definitions at the Project Root. Root `AGENTS.md` and `CLAUDE.md`
+  are ignored local links; never commit EDA output.
 - Do not remove `picosoc/FUSESOC_IGNORE`; it prevents discovery of upstream
   PicoSoC cores.
 

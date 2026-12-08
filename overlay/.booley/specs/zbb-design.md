@@ -37,7 +37,7 @@ The change adds:
 - A self-checking `testbench_zbb_disabled.v` that executes a valid Zbb
   encoding with Zbb disabled and passes only on the expected
   illegal-instruction trap, plus a new `sim_zbb_disabled` Target for it in
-  `.booley/root-cores/picorv32_sim.core.in` and `.booley/tests.toml`, and a
+  `booley-demo-picorv32_sim.core` and `.booley/tests.toml`, and a
   `[sim_zbb_disabled.sim]` table in `.booley/metrics.toml` so that every
   measurement runs it.
 - `synth_core` builds with `ENABLE_ZBB=1`, so its measurement shows the cost
@@ -48,6 +48,5 @@ The change adds:
 This change may edit the upstream testbenches, `Makefile`, firmware and
 tests, and the Project's cores, `tests.toml` and `metrics.toml`, where it
 only adds the table above. Leave the post-setup hook as it is: put any Zbb
-build-flag change in the `Makefile` or the test sources instead. Commit both
-repositories in the worktree (the upstream checkout and its `.booley`)
-before finishing.
+build-flag change in the `Makefile` or the test sources instead. Commit the
+change in the worktree before finishing.
