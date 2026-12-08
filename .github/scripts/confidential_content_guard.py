@@ -34,6 +34,7 @@ from typing import BinaryIO, TextIO
 _CONFIG_B64_ENV = "BOOLEY_LEAK_GUARD_CONFIG_B64"
 _CONFIG_PATH_ENV = "BOOLEY_LEAK_GUARD_CONFIG"
 _ALLOWED_AUTHORS_ENV = "BOOLEY_LEAK_GUARD_ALLOWED_AUTHORS"
+_ACCEPTED_IDENTITY_COMMITS_ENV = "BOOLEY_LEAK_GUARD_ACCEPTED_IDENTITY_COMMITS"
 _LOCAL_CONFIG_NAME = "booley-leak-guard.toml"
 _MAX_BLOB_BYTES = 256 * 1024 * 1024
 _MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024
@@ -59,6 +60,10 @@ class GuardConfig:
     term_lookup: dict[str, TermPattern]
     allowed_authors: tuple[str, ...]
     ignored_paths: tuple[str, ...]
+    # Full commit IDs already published with an identity outside the allowlist.
+    # History is never rewritten, so their identity check is waived; their
+    # identities, messages, paths, and content are still scanned for terms.
+    accepted_identity_commits: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -172,6 +177,14 @@ def _extra_authors(repo: Path) -> list[str]:
     return from_env + _optional_git_values(repo, "booley.leakGuardAllowedAuthor")
 
 
+def _accepted_identity_commits() -> frozenset[str]:
+    env_value = os.environ.get(_ACCEPTED_IDENTITY_COMMITS_ENV, "")
+    commits = [line.strip().lower() for line in env_value.splitlines() if line.strip()]
+    if any(not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha) for sha in commits):
+        raise GuardError("an accepted-identity commit must be a full commit ID")
+    return frozenset(commits)
+
+
 def _compile_term(term: str, key: bytes) -> TermPattern:
     if "\x00" in term:
         raise GuardError("confidential vocabulary entries cannot contain NUL")
@@ -218,6 +231,7 @@ def load_config(repo: Path | str | None = None) -> GuardConfig:
         {pattern.literal.casefold(): pattern for pattern in patterns},
         tuple(authors),
         tuple(dict.fromkeys(ignored)),
+        _accepted_identity_commits(),
     )
 
 
@@ -303,11 +317,17 @@ def _identity_allowed(name: str, email: str, patterns: tuple[str, ...]) -> bool:
 
 
 def _identity_findings(
-    name: str, email: str, role: str, location: str, config: GuardConfig
+    name: str,
+    email: str,
+    role: str,
+    location: str,
+    config: GuardConfig,
+    *,
+    identity_accepted: bool = False,
 ) -> list[Finding]:
     rendered = f"{name} <{email}>"
     findings = _scan_text(rendered, f"{location} {role} identity", config)
-    if not _identity_allowed(name, email, config.allowed_authors):
+    if not identity_accepted and not _identity_allowed(name, email, config.allowed_authors):
         findings.append(Finding("identity not allowed", f"{location} {role} identity"))
     return findings
 
@@ -466,7 +486,15 @@ def inspect_commits(repo: Path, commits: Iterable[str], config: GuardConfig) -> 
             ("committer", committer_name, committer_email),
         ):
             _add_limited(
-                findings, _identity_findings(name, email, role, f"commit {sha[:12]}", config)
+                findings,
+                _identity_findings(
+                    name,
+                    email,
+                    role,
+                    f"commit {sha[:12]}",
+                    config,
+                    identity_accepted=sha.lower() in config.accepted_identity_commits,
+                ),
             )
         for object_id, path in _tree_blobs(repo, sha):
             if not _path_ignored(path, config):

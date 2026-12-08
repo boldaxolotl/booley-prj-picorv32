@@ -230,3 +230,83 @@ def test_binary_blob_terms_are_not_discarded(tmp_path: Path, term: str) -> None:
     assert result.returncode == 1
     assert "confidential term" in result.stderr
     assert term not in result.stderr
+
+
+ACCEPTED_IDENTITY_KEY = "BOOLEY_LEAK_GUARD_ACCEPTED_IDENTITY_COMMITS"
+# The one commit on main published with an identity outside the allowlist.
+ACCEPTED_MAIN_COMMIT = "d65afc1658504022bd5a6e14429903701752e4d7"
+
+
+def _audit(
+    repo: Path, *, config: str, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.pop(ALLOWED_AUTHORS_KEY, None)
+    env.pop(ACCEPTED_IDENTITY_KEY, None)
+    env.update(extra_env or {})
+    env["BOOLEY_LEAK_GUARD_CONFIG_B64"] = config
+    return subprocess.run(
+        [sys.executable, str(SCANNER), "--repo", str(repo), "audit", "--rev", "HEAD"],
+        capture_output=True,
+        check=False,
+        env=env,
+        text=True,
+    )
+
+
+def _unlisted_identity_commit(repo: Path, content: str) -> str:
+    (repo / "legacy.txt").write_text(content, encoding="utf-8")
+    return _commit(repo, "legacy commit", name="Legacy User", email="legacy@example.test")
+
+
+def test_workflow_accepts_the_known_main_commit_in_the_audit_only() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert text.count(f"{ACCEPTED_IDENTITY_KEY}: |") == 1
+    assert ACCEPTED_MAIN_COMMIT in text
+    audit_step = text.split("- name: Scan complete main history", 1)[1]
+    assert ACCEPTED_MAIN_COMMIT in audit_step.split("- name:", 1)[0]
+
+
+def test_accepted_commit_identity_passes_the_audit(tmp_path: Path) -> None:
+    repo, _ = _repository(tmp_path)
+    legacy = _unlisted_identity_commit(repo, "ordinary public content\n")
+
+    blocked = _audit(repo, config=_encoded_config())
+    accepted = _audit(repo, config=_encoded_config(), extra_env={ACCEPTED_IDENTITY_KEY: legacy})
+
+    assert "identity not allowed" in blocked.stderr
+    assert accepted.returncode == 0, accepted.stderr
+
+
+def test_accepted_commit_content_is_still_scanned(tmp_path: Path) -> None:
+    repo, _ = _repository(tmp_path)
+    legacy = _unlisted_identity_commit(repo, f"contains {SENTINEL}\n")
+
+    result = _audit(repo, config=_encoded_config(), extra_env={ACCEPTED_IDENTITY_KEY: legacy})
+
+    assert result.returncode == 1
+    assert "confidential term" in result.stderr
+    assert "identity not allowed" not in result.stderr
+
+
+def test_acceptance_does_not_extend_to_other_commits_by_that_identity(tmp_path: Path) -> None:
+    repo, _ = _repository(tmp_path)
+    legacy = _unlisted_identity_commit(repo, "first\n")
+    later = _unlisted_identity_commit(repo, "second\n")
+
+    result = _audit(repo, config=_encoded_config(), extra_env={ACCEPTED_IDENTITY_KEY: legacy})
+
+    assert result.returncode == 1
+    assert f"commit {later[:12]} author identity" in result.stderr
+    assert f"commit {legacy[:12]}" not in result.stderr
+
+
+def test_abbreviated_accepted_commit_fails_closed(tmp_path: Path) -> None:
+    repo, _ = _repository(tmp_path)
+    legacy = _unlisted_identity_commit(repo, "ordinary public content\n")
+
+    result = _audit(repo, config=_encoded_config(), extra_env={ACCEPTED_IDENTITY_KEY: legacy[:12]})
+
+    assert result.returncode != 0
+    assert "full commit ID" in result.stderr
