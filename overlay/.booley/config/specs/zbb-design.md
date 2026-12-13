@@ -1,7 +1,7 @@
 # Design: RV32 Zbb for PicoRV32
 
 Add the ratified RV32 Zbb 1.0 bit-manipulation extension to PicoRV32. The
-Target Metrics in `.booley/metrics.toml` judge this change.
+Target Metrics in `.booley/config/metrics.toml` judge this change.
 
 ## The change
 
@@ -10,7 +10,7 @@ Implement RV32 Zbb 1.0 as an internal PCPI co-processor,
 instructions with their standard encodings: `andn`, `orn`, `xnor`, `clz`,
 `ctz`, `cpop`, `max`, `maxu`, `min`, `minu`, `sext.b`, `sext.h`, `zext.h`,
 `rol`, `ror`, `rori`, `orc.b` and `rev8`. Their semantics and encodings
-are in `.booley/specs/zbb.md`, an excerpt of the ratified Zbb chapter of the
+are in `.booley/config/specs/zbb.md`, an excerpt of the ratified Zbb chapter of the
 unprivileged ISA manual shipped in the Sandbox image.
 
 - A new `ENABLE_ZBB` parameter, default `0`, on `picorv32`, `picorv32_axi`
@@ -37,8 +37,8 @@ The change adds:
 - A self-checking `testbench_zbb_disabled.v` that executes a valid Zbb
   encoding with Zbb disabled and passes only on the expected
   illegal-instruction trap, plus a new `sim_zbb_disabled` Target for it in
-  `booley-demo-picorv32_sim.core` and `.booley/tests.toml`, and a
-  `[sim_zbb_disabled.sim]` table in `.booley/metrics.toml` so that every
+  `booley-demo-picorv32_sim.core` and `.booley/config/tests.toml`, and a
+  `[sim_zbb_disabled.sim]` table in `.booley/config/metrics.toml` so that every
   measurement runs it.
 - `synth_core` builds with `ENABLE_ZBB=1`, so its measurement shows the cost
   of Zbb against the RV32IMC base.

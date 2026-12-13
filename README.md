@@ -24,7 +24,7 @@ instead.
 The demo's default Agent CLI is Codex, so sign in to Codex first
 (`codex login`, or an OpenAI API key in your shell). Claude Code is listed too:
 in T3 Code you choose Claude or Codex per thread. To make Claude Code the
-default, set `default = "claude"` in `[agent]` of `.booley/booley.toml` before
+default, set `default = "claude"` in `[agent]` of `.booley/config/booley.toml` before
 initialization.
 
 Initialize the project on the host:
@@ -34,7 +34,7 @@ booley init
 ```
 
 `booley init` replaces the demo's `auth = "visitor"` in
-`.booley/booley.toml` with your agent sign-in choice, detected from your own
+`.booley/config/booley.toml` with your agent sign-in choice, detected from your own
 logins. Review the change and commit it:
 
 ```bash
@@ -56,13 +56,13 @@ In that thread's terminal (a container terminal), build the generated
 firmware and run the deep Doctor gate:
 
 ```bash
-bash .booley/hooks/post-setup.sh
+bash .booley/config/hooks/post-setup.sh
 booley doctor --deep
 ```
 
 There shouldn't be any Doctor warnings. The demo sets `[sandbox] memory =
 "8g"`, which fits most laptops. If Doctor warns that `[sandbox].memory` plus
-swap is more than your machine has, lower `memory` in `.booley/booley.toml`.
+swap is more than your machine has, lower `memory` in `.booley/config/booley.toml`.
 For any other warning, type `/booley-heal` in the thread.
 
 ## Try the demo
@@ -93,10 +93,10 @@ Code's top bar to see the runs as they happen.
 Now hand the agent a real CPU change: add the RISC-V Zbb bit-manipulation
 extension (18 instructions such as `clz`, `cpop`, `rev8` and `rol`) to
 PicoRV32. What to build, and which tests to add, is in the design file
-`.booley/specs/zbb-design.md`.
+`.booley/config/specs/zbb-design.md`.
 
 You accept the change by its numbers, not by the agent's word. The demo's
-`.booley/metrics.toml` fixes them in advance: `lint_core` lints with no
+`.booley/config/metrics.toml` fixes them in advance: `lint_core` lints with no
 error, every simulation test passes, and `synth_core` reports its area and
 timing. Booley's own code runs the measurement, not the agent: every Flow,
 in a clean checkout of the commit, the same way each time.
@@ -105,7 +105,7 @@ In T3 Code, start a new thread on a new worktree, so `booley-demo` stays
 untouched: T3 Code creates the worktree and its branch, and Booley prepares
 it, post-setup hook included. Then ask:
 
-> Implement the design in .booley/specs/zbb-design.md. Zbb may cost at most
+> Implement the design in .booley/config/specs/zbb-design.md. Zbb may cost at most
 > 11% more cells and 5% more critical-path delay on synth_core. Measure the
 > base first, then give me a Measured Commit.
 
@@ -125,7 +125,7 @@ green header means every bound is met and the commit is Measured. The
 
 To have the RTL checked against the ratified Zbb chapter as well, ask:
 
-> Check picorv32.v against .booley/specs/zbb.md.
+> Check picorv32.v against .booley/config/specs/zbb.md.
 
 The Reviewer reports what the RTL does that the spec doesn't ask for, or
 misses, and the agent fixes the findings you choose.
@@ -168,7 +168,7 @@ the `booley-demo-*.core` Targets at the Project Root, and
 `picosoc/FUSESOC_IGNORE`, which keeps the upstream PicoSoC cores out of
 Target discovery. The Quick start commits them on the `booley-demo` branch,
 so no upstream file changes. Setup adds only ignored files and local guidance
-links, and records your agent sign-in choice in `.booley/booley.toml`, which
+links, and records your agent sign-in choice in `.booley/config/booley.toml`, which
 the Quick start has you commit.
 
 ## Targets

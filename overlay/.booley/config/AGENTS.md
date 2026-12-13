@@ -12,7 +12,7 @@
 
 ## Setup and verification
 
-- In the main checkout, run `bash .booley/hooks/post-setup.sh` before
+- In the main checkout, run `bash .booley/config/hooks/post-setup.sh` before
   simulation; `booley worktree prepare` runs it in a worktree. Do not commit
   the generated firmware images.
 - The Booley endpoints below exist **only inside the Sandbox**. They are **MCP tools, not CLI programs**: check for them in your own MCP tool list, never with `command -v booley_status` / `which` / `booley_status --help`. A `$PATH` probe always comes back empty and will make you wrongly conclude the MCP tools are missing. If your harness hides MCP tools behind a code-mode sandbox, the list is `ALL_TOOLS` — search it for `mcp__booley__booley_status`.
