@@ -23,7 +23,7 @@ filesets:
   # their job around picorv32_wrapper: clock, reset, timeout and waveforms.
   verilator_main:
     files:
-      - .booley/sim/verilator_main.cc: {file_type: cppSource}
+      - .booley/config/sim/verilator_main.cc: {file_type: cppSource}
     tags: [tb]
 
   firmware:
