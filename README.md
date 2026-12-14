@@ -21,11 +21,11 @@ On Booley 0.5.x, follow
 [the `booley-0.5` README](https://github.com/boldaxolotl/booley-prj-picorv32/blob/booley-0.5/README.md)
 instead.
 
-The demo's default Agent CLI is Codex, so sign in to Codex first
-(`codex login`, or an OpenAI API key in your shell). Claude Code is listed too:
-in T3 Code you choose Claude or Codex per thread. To make Claude Code the
-default, set `default = "claude"` in `[agent]` of `.booley/config/booley.toml` before
-initialization.
+Every Sandbox offers both Claude Code and Codex; in T3 Code you choose Claude
+or Codex per thread. Sign in to at least one Agent CLI first (for example,
+`codex login` or an OpenAI API key, or Claude Code / an Anthropic API key).
+Unpinned Specialists run on whichever CLI is signed in; to pin a Specialist to
+a specific CLI, add a `[models]` entry in `.booley/config/booley.toml`.
 
 Initialize the project on the host:
 
