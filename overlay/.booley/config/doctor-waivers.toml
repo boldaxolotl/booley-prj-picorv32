@@ -12,10 +12,11 @@ subject = "dhrystone/dhry.hex"
 reason = "The committed post-setup hook deterministically rebuilds this gitignored image from source in every Sandbox; vendoring the generated artifact would violate the approved build-on-demand policy."
 expires = 2027-08-06
 
-# Both Agent CLIs are listed in booley.toml, but the demo needs only Codex, the
-# default. Someone without a Claude Code login must not see a warning for a CLI they never open.
+# Every Sandbox offers both Claude Code and Codex, but the demo needs only one
+# signed-in Agent CLI. Someone using only Codex must not see a warning for
+# Claude Code.
 [[waiver]]
 check = "agent.credential-missing"
 subject = "claude"
-reason = "PicoRV32 demo: Claude Code is the optional second Agent CLI (chosen per thread in T3 Code). Codex, the default, is still checked; no [models] pin runs a Specialist on Claude Code, so nothing needs its login."
+reason = "PicoRV32 demo: every Sandbox offers both Claude Code and Codex (chosen per thread in T3 Code), and no [models] pin requires Claude Code, so a Codex-only user does not need a Claude Code login."
 expires = 2027-11-18

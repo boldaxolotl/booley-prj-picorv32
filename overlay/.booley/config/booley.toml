@@ -4,16 +4,15 @@
 [project]
 name = "picorv32"
 
-# Codex is the default Agent CLI. Claude Code stays available: T3 Code lets
-# you choose either one per thread.
+# Every Sandbox offers both Claude Code and Codex; T3 Code lets you choose
+# either one per thread, and unpinned Specialists run on whichever CLI is
+# signed in.
 #
 # `auth = "visitor"` is the retired demo Codespace's setting. Outside a
 # hand-written Sandbox it does not apply: on a local clone, `booley init`
 # replaces it with the policy detected from your own logins; commit that change
 # in your clone (README Quick start).
 [agent]
-clis = ["codex", "claude"]
-default = "codex"
 auth = "visitor"
 
 [sandbox]
