@@ -86,6 +86,15 @@ setup on your side. It differs from a local run in three ways:
   `booley-demo-own-key` in a T3 Code terminal and read its notice first.
   Signing in with a Claude plan or ChatGPT is not available.
 
+The steps below fit in one session: the main event took about 10 minutes on
+the sponsored model in our test. The project's own `README.md` is
+PicoRV32's; this page is the demo's guide, so keep it open in another tab.
+
+To read the code, open the right panel (the rightmost button at the top of
+T3 Code): **Files** browses and opens the project's files, and **Diff** shows
+what a thread changed against `booley-demo`. The agent's answers link the
+files and reports they mention.
+
 ### 1. Ask the agent to run things
 
 In a T3 Code thread on the main checkout, try these, one at a time:
@@ -101,8 +110,10 @@ In a T3 Code thread on the main checkout, try these, one at a time:
 
 The agent runs Booley Flows for each request, so the answers come from real
 tool runs rather than guesses. It reads the waveform itself with `bwave`;
-Booley has no waveform viewer for now. Click **Booley Dashboard** in T3
-Code's top bar to see the runs as they happen.
+Booley has no waveform viewer for now. To see the runs as they happen, open
+the thread details panel (the list button at the top of the thread) and run
+**Booley Dashboard** from its project scripts; in a hosted session it is in
+the menu next to **Session clock**.
 
 ### 2. Main event: add a RISC-V extension and measure it
 
