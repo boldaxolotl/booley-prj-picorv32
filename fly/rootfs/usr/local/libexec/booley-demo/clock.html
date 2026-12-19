@@ -19,6 +19,9 @@
   .warn { background: var(--warn-bg); color: var(--warn-fg); }
   .end { background: var(--end-bg); color: var(--end-fg); }
   [hidden] { display: none; }
+  h2 { font-size: 15px; margin: 24px 0 4px; }
+  p, ul { margin: 4px 0; }
+  code { font: 13px ui-monospace, monospace; }
 </style>
 </head>
 <body>
@@ -29,6 +32,18 @@
 <div id="ended" class="banner end" hidden>
   This session is ending. <a id="endlink" href="#" target="_blank" rel="noopener">What happened, and how to start a new one</a>.
 </div>
+<h2>Which model runs</h2>
+<p>Codex on the sponsored model is ready: start a Codex thread in T3 Code.
+The demo pays for it, within the session's allowance.</p>
+<p>To use your own Anthropic or OpenAI API key instead (and Claude), run
+<code>booley-demo-own-key</code> in a T3 Code terminal. It explains the terms
+first. Usage then bills your own account, the sponsored model is off for the
+rest of the session, and T3 Code restarts once. Signing in with a Claude plan
+or with ChatGPT is not available here.</p>
+<h2>What to try</h2>
+<p>Follow <a href="https://github.com/boldaxolotl/booley-prj-picorv32#try-the-demo"
+target="_blank" rel="noopener">Try the demo</a>: run a simulation, synthesize the
+core, then have the agent add the RISC-V Zbb extension and measure it.</p>
 <script>
   let clock = null, fetchedAt = 0;
   const pad = n => String(n).padStart(2, "0");

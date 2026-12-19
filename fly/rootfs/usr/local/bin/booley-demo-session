@@ -32,7 +32,9 @@ from urllib.parse import urlsplit
 STATE = Path("/run/booley-demo")
 HANDED_OFF = STATE / "handed-off"
 STARTED = STATE / "started"
-GATEWAY_TOKEN = STATE / "gateway-token"
+# In a folder of its own that agent owns, so booley-demo-own-key can delete it.
+AGENT_STATE = STATE / "agent"
+GATEWAY_TOKEN = AGENT_STATE / "gateway-token"
 REPORTER_CONFIG = STATE / "reporter.json"
 HANDOFF_VERSION = 1
 TOKEN_RE = re.compile(r"bgw_[A-Za-z0-9_-]{20,200}")
@@ -91,6 +93,9 @@ def begin() -> None:
     if HANDED_OFF.exists():
         fail("this Machine already has a session")
     STATE.mkdir(mode=0o755, exist_ok=True)
+    agent = pwd.getpwnam("agent")
+    AGENT_STATE.mkdir(mode=0o700, exist_ok=True)
+    os.chown(AGENT_STATE, agent.pw_uid, agent.pw_gid)
     write_private(GATEWAY_TOKEN, doc["gateway_token"] + "\n", "agent")
     reporter = {
         "session_id": doc["session_id"],

@@ -82,28 +82,8 @@ log "starting the Sandbox"
     HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" \
     http_proxy="$proxy_url" https_proxy="$proxy_url" \
     NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 \
-    bash -lc 'python -m booley.runtime.incontainer_git_identity_cleanup && python -m booley.harness.incontainer_register'
-) || log "the registrar reported a problem (exit $?)"
-
-# Booley 0.6.0's registrar gives up when `t3 project add` meets a server that
-# is still migrating its fresh database (ServerOwnsDatabaseError, exit 1), and
-# every demo session starts on a fresh one. Register the Project until it
-# holds; an existing registration counts.
-registered=0
-for _ in $(seq 1 150); do
-  if out=$(drop_to agent env HOME=/home/agent \
-        t3 project add --base-dir /home/agent/.t3 --title picorv32 /work 2>&1) \
-     || [[ $out == *ProjectAlreadyExistsError* ]]; then
-    registered=1
-    break
-  fi
-  sleep 0.2
-done
-if (( registered )); then
-  log "the Project is registered in T3 Code"
-else
-  log "could not register the Project in T3 Code"
-fi
+    /usr/local/libexec/booley-demo/start-sandbox
+) || log "the Sandbox start reported a problem (exit $?)"
 log "starting the activity probe"
 drop_to agent env -i PATH=/usr/bin:/bin HOME=/home/agent \
   python3 -I /usr/local/libexec/booley-demo/activity_probe.py &
