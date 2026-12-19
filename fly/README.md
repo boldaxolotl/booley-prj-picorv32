@@ -35,11 +35,49 @@ the Nangate45 data to `/opt/pdk`. The build fails if the checkout is left dirty.
 3. Starts the public listener, `0.0.0.0:8080` to T3 Code on `127.0.0.1:3773`,
    as `booley-fwd`.
 4. Waits for the broker's hand-off. A pre-boot after a deploy never gets one.
-5. Starts the Sandbox as `agent` with no sudo, no capabilities and
+5. Starts the activity reporter as `booley-report` (see below).
+6. Starts the Sandbox as `agent` with no sudo, no capabilities and
    `no_new_privs`. Booley's registrar starts T3 Code and the Dashboard,
    registers the Project and configures Codex for the sponsored gateway.
 
+   Then it starts the activity probe as `agent`.
+
 If the proxy or the listener exits, the Machine stops.
+
+## Activity and the session clock
+
+The broker owns idle stop and the hard cap. The Machine only reports
+activity.
+
+- **Activity probe** (`activity_probe.py`, runs as `agent`). Every 5 s it
+  writes the newest of these times to `/run/booley-demo/activity/last`:
+  T3 Code's provider logs (a thread turn), its terminal logs (terminal input
+  is echoed there) and Booley's Sandbox activity heartbeat (MCP calls, Flows,
+  Jobs).
+- **Reporter** (`reporter.py`, runs as `booley-report`, the only user that
+  can read the callback secret). It posts heartbeats through the proxy. It
+  sends `job_running` when a Booley Job or Flow process is running (seen in
+  `/proc`).
+- **Clock page.** The reporter serves the broker's latest clock answer on
+  `127.0.0.1:3790`. The page shows the time left and the cap and idle warnings,
+  and links to the broker's end page as the end nears. Visitors open it in
+  T3 Code's preview panel.
+
+## Own API key
+
+The sponsored model (Codex through the demo gateway) is the default. A visitor
+who runs `booley-demo-own-key` in a T3 Code terminal reads the notice first:
+usage bills their own account, the maintainer can technically access the
+Machine, the Machine is wiped at the end, and they should revoke the key
+afterwards. If they type `yes`, they choose `anthropic` or `openai` and paste
+the key, which is not echoed. The key goes to `~/.booley-demo/own-keys.env`
+(mode 0600). The sponsored token file is deleted, and `restart-sandbox` stops
+T3 Code, the Agent CLIs, the MCP server and the Dashboard. `start-sandbox`
+then starts them again with the key in their environment, so Booley's
+registrar chooses the visitor's key over the gateway.
+
+Only API keys work. The proxy drops the Claude plan and ChatGPT sign-in hosts
+(`claude.ai`, `chatgpt.com`, `auth.openai.com`) from its allowlist.
 
 ## Broker commands (`booley-demo-session`, root, by Machines API exec)
 
@@ -54,6 +92,7 @@ The contract is `booley_gateway/machine.py` in the gateway repository.
 ## Smoke test
 
 `fly/smoke/smoke.py` boots the image in plain Docker with `NET_ADMIN` and plays
-the broker. It checks egress as uid 1000, T3 Code and pairing, Doctor, and that
-no secret reaches the container's logs. CI runs it on every change to `fly/` or
-`overlay/`.
+the broker, with `stub_broker.py` as its heartbeat endpoint over HTTPS. It
+checks egress as uid 1000, T3 Code and pairing, heartbeats and the clock page,
+Doctor, and that no secret reaches the container's logs. CI runs it on every
+change to `fly/` or `overlay/`.

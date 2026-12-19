@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Restart the Sandbox's services as `agent` (booley-demo-own-key runs this).
+# Stops every process that may hold the sponsored gateway token: T3 Code and
+# the Agent CLIs it started, Booley's MCP server and the Dashboard. Then starts
+# them again with start-sandbox, which loads the visitor's own key.
+set -uo pipefail
+uid=$(id -u)
+services='/opt/t3code/|codex|claude|booley\.mcp\.server|booley\.harness\.booley dashboard'
+sleep 1
+pkill -u "$uid" -f "$services"
+for _ in $(seq 1 50); do
+  pgrep -u "$uid" -f "$services" >/dev/null || break
+  sleep 0.2
+done
+pkill -9 -u "$uid" -f "$services"
+exec /usr/local/libexec/booley-demo/start-sandbox

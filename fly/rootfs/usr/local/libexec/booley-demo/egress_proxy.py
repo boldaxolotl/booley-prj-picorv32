@@ -6,7 +6,9 @@ runs the same proxy on 127.0.0.1 only. The entrypoint starts it as the
 booley-egress user, the only user the egress rules let out.
 
 Allowlist: the standard Sandbox allowlist plus the hosts in PROXY_ALLOWLIST
-(a JSON array): the demo gateway.
+(a JSON array): the demo gateway. The subscription sign-in hosts are taken
+out: visitors use the sponsored model or their own API key, never a Claude
+plan or ChatGPT sign-in (booley-prj-picorv32#44).
 """
 
 import json
@@ -17,6 +19,10 @@ import threading
 
 from booley.docker.egress_proxy import EgressProxy
 
+# claude.ai: Claude plan sign-in; chatgpt.com and auth.openai.com: ChatGPT
+# sign-in for Codex. API-key use needs none of them.
+SUBSCRIPTION_SIGN_IN = frozenset({"claude.ai", "chatgpt.com", "auth.openai.com"})
+
 
 def main() -> None:
     port = int(os.environ.get("PROXY_PORT", "3128"))
@@ -24,6 +30,7 @@ def main() -> None:
     if not isinstance(extra, list) or not all(isinstance(host, str) for host in extra):
         sys.exit("egress_proxy: PROXY_ALLOWLIST must be a JSON array of host names")
     proxy = EgressProxy(port=port, host="127.0.0.1", allowlist=extra)
+    proxy.allowlist -= SUBSCRIPTION_SIGN_IN
     proxy.start()
     print(f"egress_proxy: listening on 127.0.0.1:{proxy.port}", file=sys.stderr, flush=True)
     stop = threading.Event()
