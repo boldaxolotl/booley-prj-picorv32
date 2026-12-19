@@ -24,6 +24,10 @@ at its final upstream commit, copies `overlay/` in, commits it, then runs
 `booley init` and the post-setup hook (the firmware images). It also fetches
 the Nangate45 data to `/opt/pdk`. The build fails if the checkout is left dirty.
 
+The build also publishes Booley's `auto` agent choice and registers Codex, so
+Codex's gateway provider is in place before T3 Code first checks Codex (Booley
+0.6.0's registrar writes it only after starting T3 Code; boldaxolotl/booley#7953).
+
 `t3_policy.py` then edits the Sandbox Image's T3 Code policy: the model
 picker defaults to the gateway's model (T3 Code sends the picker's model with
 each turn; the gateway serves its own model either way), and **Session clock**

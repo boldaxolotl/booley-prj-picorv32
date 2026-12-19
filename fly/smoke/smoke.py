@@ -370,6 +370,9 @@ def smoke(base: str) -> int:
     check(as_root("booley-demo-session", "begin", stdin=bad).returncode != 0,
           "begin refuses an unknown hand-off version")
     check(as_agent("true").returncode == 0, "container is up")
+    codex = as_agent("cat ~/.codex/config.toml").stdout
+    check('model_provider = "booley_gateway"' in codex,
+          "Codex's gateway provider is in place before T3 Code starts")
     listen = as_root("ss", "-Hltn", "sport = :8080").stdout.split()
     backlog = int(listen[2]) if len(listen) > 2 and listen[2].isdigit() else 0
     check(backlog >= 1024, "the public listener's backlog holds a page load's burst", str(backlog))
