@@ -83,11 +83,18 @@ log "starting the Sandbox"
     http_proxy="$proxy_url" https_proxy="$proxy_url" \
     NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 \
     /usr/local/libexec/booley-demo/start-sandbox
-) || log "the Sandbox start reported a problem (exit $?)"
+)
+sandbox_status=$?
 log "starting the activity probe"
 drop_to agent env -i PATH=/usr/bin:/bin HOME=/home/agent \
   python3 -I /usr/local/libexec/booley-demo/activity_probe.py &
-touch "$STATE/started"
+# `booley-demo-session pair` waits for one of these; `failed` makes it refuse.
+if ((sandbox_status == 0)); then
+  touch "$STATE/started"
+else
+  log "the Sandbox did not start (exit $sandbox_status)"
+  touch "$STATE/failed"
+fi
 
 # The registrar leaves T3 Code, the MCP server and the Dashboard running
 # (reparented to tini). Stay up as long as the egress helpers do.

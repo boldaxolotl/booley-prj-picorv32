@@ -24,6 +24,11 @@ at its final upstream commit, copies `overlay/` in, commits it, then runs
 `booley init` and the post-setup hook (the firmware images). It also fetches
 the Nangate45 data to `/opt/pdk`. The build fails if the checkout is left dirty.
 
+`t3_policy.py` then edits the Sandbox Image's T3 Code policy: the model
+picker defaults to the gateway's model (T3 Code sends the picker's model with
+each turn; the gateway serves its own model either way), and **Session clock**
+becomes the Project's first action.
+
 ## At boot (`booley-demo-entrypoint`, root, under tini)
 
 1. Installs `egress.nft`. Only the `booley-egress` user reaches the internet,
@@ -40,7 +45,9 @@ the Nangate45 data to `/opt/pdk`. The build fails if the checkout is left dirty.
    `no_new_privs`. Booley's registrar starts T3 Code and the Dashboard,
    registers the Project and configures Codex for the sponsored gateway.
 
-   Then it starts the activity probe as `agent`.
+   Then it starts the activity probe as `agent`. It marks the session
+   `started` once T3 Code serves the Project, or `failed`, and `pair` waits
+   for one of the two.
 
 If the proxy or the listener exits, the Machine stops.
 
@@ -51,17 +58,18 @@ activity.
 
 - **Activity probe** (`activity_probe.py`, runs as `agent`). Every 5 s it
   writes the newest of these times to `/run/booley-demo/activity/last`:
-  T3 Code's provider logs (a thread turn), its terminal logs (terminal input
-  is echoed there) and Booley's Sandbox activity heartbeat (MCP calls, Flows,
-  Jobs).
+  the visitor's input in T3 Code's server trace (terminal keystrokes, chat and
+  thread commands), T3 Code's provider logs (a thread turn) and Booley's
+  Sandbox activity heartbeat (MCP calls, Flows, Jobs). Terminal output, open
+  tabs and T3 Code's timed client ping do not count.
 - **Reporter** (`reporter.py`, runs as `booley-report`, the only user that
   can read the callback secret). It posts heartbeats through the proxy. It
-  sends `job_running` when a Booley Job or Flow process is running (seen in
-  `/proc`).
+  sends `job_running` while a process the MCP server started, a detached Job
+  worker, or `booley flow`, `measure` or `coverage` runs (seen in `/proc`).
 - **Clock page.** The reporter serves the broker's latest clock answer on
   `127.0.0.1:3790`. The page shows the time left and the cap and idle warnings,
-  and links to the broker's end page as the end nears. Visitors open it in
-  T3 Code's preview panel.
+  and links to the broker's end page as the end nears. Visitors open it with
+  **Session clock**, which shows it in T3 Code's preview panel.
 
 ## Own API key
 
@@ -89,10 +97,28 @@ The contract is `booley_gateway/machine.py` in the gateway repository.
 - `pair --ttl SECONDS`: prints a T3 Code pairing link on the slot's hostname:
   `BOOLEY_DEMO_PUBLIC_URL`, else `https://$FLY_APP_NAME.fly.dev`.
 
+## Deploy and live check
+
+```bash
+fly/deploy.sh --slots 3            # build, push, deploy, pre-boot; prints GATEWAY_BROKER_SLOTS
+python3 fly/livecheck.py booley-demo-1 --peer-ip <another slot's 6PN address>
+```
+
+`deploy.sh` is safe to re-run. `livecheck.py` plays the broker with fake
+secrets and leaves the Machine stopped. Run it on every slot before launch and
+after each deploy.
+
+After the slots pass, list them in `GATEWAY_BROKER_SLOTS` on the gateway (its
+RUNBOOK, "Demo broker") and run one session end to end: sign in, open the
+pairing link, run a Flow on the sponsored model, then leave the session idle
+and check that the broker stops the Machine and the clock page links to the end
+page.
+
 ## Smoke test
 
 `fly/smoke/smoke.py` boots the image in plain Docker with `NET_ADMIN` and plays
 the broker, with `stub_broker.py` as its heartbeat endpoint over HTTPS. It
-checks egress as uid 1000, T3 Code and pairing, heartbeats and the clock page,
-Doctor, and that no secret reaches the container's logs. CI runs it on every
+checks the start time, the T3 Code policy, egress as uid 1000, T3 Code and
+pairing, heartbeats (activity and Jobs) and the clock page, Doctor, both own-key
+switches, and that no secret reaches the container's logs. CI runs it on every
 change to `fly/` or `overlay/`.

@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 STATE = Path("/run/booley-demo")
 HANDED_OFF = STATE / "handed-off"
 STARTED = STATE / "started"
+FAILED = STATE / "failed"
 # In a folder of its own that agent owns, so booley-demo-own-key can delete it.
 AGENT_STATE = STATE / "agent"
 GATEWAY_TOKEN = AGENT_STATE / "gateway-token"
@@ -124,6 +125,8 @@ def pair(ttl_s: int) -> None:
     # The registrar is still starting T3 Code right after the hand-off.
     deadline = time.monotonic() + PAIR_WAIT_S
     while not STARTED.exists():
+        if FAILED.exists():
+            fail("the Sandbox failed to start")
         if time.monotonic() > deadline:
             fail("the Sandbox did not finish starting")
         time.sleep(0.2)
