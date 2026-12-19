@@ -65,6 +65,7 @@ RUN git add -A \
  && booley init \
  && python -m booley.harness.incontainer_post_setup \
  && python3 -c 'from pathlib import Path; from booley.core.booley_dir import create_t3_worktrees_folder; create_t3_worktrees_folder(Path("/work/.booley"))' \
+ && python3 -c 'from pathlib import Path; from booley.measurement.metrics_file import load_metrics_rules; load_metrics_rules(Path("/work"))' \
  && test -z "$(git status --porcelain)"
 
 USER root
