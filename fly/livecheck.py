@@ -12,7 +12,8 @@ Then checks, as the agent user (uid 1000):
   the proxy; with --peer-ip, so is another slot's Machine;
 - through the proxy an allowed host answers and a disallowed one is refused;
 - the agent cannot flush the egress rules or use Fly's local API socket;
-- inbound through Fly's proxy works (T3 Code answers 200 at https://APP.fly.dev/);
+- inbound through Fly's proxy works (T3 Code answers 200 at https://APP.fly.dev/),
+  also for a burst of parallel requests, with no listen-queue overflow;
 - the pairing link is on the slot's hostname;
 - Doctor reports no egress WARN or FAIL;
 - a stop wipes the session, and a stopped Machine starts in seconds.
@@ -32,8 +33,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 API = "https://api.machines.dev/v1"
+# Parallel requests, about what a first T3 Code page load opens.
+BURST = 200
 PROXY = "http://127.0.0.1:3128"
 AGENT_ENV = (
     f"BOOLEY_EGRESS=proxy HTTP_PROXY={PROXY} HTTPS_PROXY={PROXY} http_proxy={PROXY} "
@@ -100,6 +104,16 @@ class Machines:
         return self.exec(["runuser", "-u", "agent", "--", "bash", "-c", inner], timeout=timeout)
 
 
+def listen_overflows(fly: Machines) -> int:
+    """The Machine's count of connections its listen queues dropped."""
+    netstat = fly.exec(["cat", "/proc/net/netstat"]).get("stdout", "").splitlines()
+    for names, values in zip(netstat[::2], netstat[1::2]):
+        fields = dict(zip(names.split(), values.split()))
+        if "ListenOverflows" in fields:
+            return int(fields["ListenOverflows"])
+    return -1
+
+
 def http_status(url: str) -> int:
     try:
         with urllib.request.urlopen(url, timeout=15) as response:
@@ -149,6 +163,15 @@ def run(app: str, peer_ip: str | None) -> int:
         status = http_status(f"https://{hostname}/")
         time.sleep(1)
     check(status == 200, f"inbound through Fly's proxy: https://{hostname}/ answers 200", str(status))
+    listen = fly.exec(["ss", "-Hltn", "sport = :8080"]).get("stdout", "").split()
+    backlog = int(listen[2]) if len(listen) > 2 and listen[2].isdigit() else 0
+    check(backlog >= 1024, "the public listener's backlog holds a page load's burst", str(backlog))
+    before = listen_overflows(fly)
+    with ThreadPoolExecutor(BURST) as pool:
+        statuses = list(pool.map(lambda i: http_status(f"https://{hostname}/?burst={i}"), range(BURST)))
+    check(statuses.count(200) == BURST and listen_overflows(fly) == before,
+          f"{BURST} parallel requests all answer 200, with no listen overflow",
+          f"{statuses.count(200)}/{BURST} answered 200")
 
     pair = fly.exec(["/usr/local/bin/booley-demo-session", "pair", "--ttl", "120"])
     lines = [line for line in pair.get("stdout", "").splitlines() if line.strip()]

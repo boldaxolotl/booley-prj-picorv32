@@ -38,7 +38,9 @@ becomes the Project's first action.
 2. Starts Booley's egress proxy on `127.0.0.1:3128` as `booley-egress`. Its
    allowlist is the standard Sandbox allowlist plus `gw.booley.dev`.
 3. Starts the public listener, `0.0.0.0:8080` to T3 Code on `127.0.0.1:3773`,
-   as `booley-fwd`.
+   as `booley-fwd`. Its listen backlog is 4096: a browser's first T3 Code load
+   makes Fly's proxy open dozens of connections at once, and socat's default
+   of 5 overflows, so the page fails to load its modules.
 4. Waits for the broker's hand-off. A pre-boot after a deploy never gets one.
 5. Starts the activity reporter as `booley-report` (see below).
 6. Starts the Sandbox as `agent` with no sudo, no capabilities and
