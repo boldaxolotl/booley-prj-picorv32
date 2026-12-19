@@ -49,7 +49,8 @@ becomes the Project's first action.
 5. Starts the activity reporter as `booley-report` (see below).
 6. Starts the Sandbox as `agent` with no sudo, no capabilities and
    `no_new_privs`. Booley's registrar starts T3 Code and the Dashboard,
-   registers the Project and configures Codex for the sponsored gateway.
+   registers the Project and checks Codex's gateway config, written at build
+   time.
 
    Then it starts the activity probe as `agent`. It marks the session
    `started` once T3 Code serves the Project, or `failed`, and `pair` waits
@@ -110,9 +111,12 @@ fly/deploy.sh --slots 3            # build, push, deploy, pre-boot; prints GATEW
 python3 fly/livecheck.py booley-demo-1 --peer-ip <another slot's 6PN address>
 ```
 
-`deploy.sh` is safe to re-run. `livecheck.py` plays the broker with fake
-secrets and leaves the Machine stopped. Run it on every slot before launch and
-after each deploy.
+Turn the broker off first (`gatewayctl disable` on the gateway): a deploy
+restarts each slot's Machine and ends any session on it. `deploy.sh` is safe
+to re-run, and reads each pre-boot from Fly's event log, so the broker
+stopping a Machine mid-boot does not fail it. `livecheck.py` plays the broker
+with fake secrets and leaves the Machine stopped. Run it on every slot before
+launch and after each deploy.
 
 After the slots pass, list them in `GATEWAY_BROKER_SLOTS` on the gateway (its
 RUNBOOK, "Demo broker") and run one session end to end: sign in, open the
