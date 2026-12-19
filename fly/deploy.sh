@@ -32,6 +32,11 @@ done
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 log() { echo "deploy: $*" >&2; }
+machine_state() {
+  fly machine list --app "$1" --json | python3 -c '
+import json, sys
+print(next(m["state"] for m in json.load(sys.stdin) if m["id"] == sys.argv[1]))' "$2"
+}
 
 ensure_app() {
   if ! fly apps list --org "$ORG" --json | python3 -c '
@@ -73,15 +78,26 @@ for i in $(seq 1 "$SLOTS"); do
   log "pre-boot $app ($id): start, wait for started, then stop"
   # fly deploy may still be stopping the Machine it just updated.
   for _ in $(seq 1 60); do
-    state=$(fly machine list --app "$app" --json | python3 -c '
-import json, sys
-print(next(m["state"] for m in json.load(sys.stdin) if m["id"] == sys.argv[1]))' "$id")
+    state=$(machine_state "$app" "$id")
     [[ $state == started || $state == stopped ]] && break
     sleep 2
   done
   [[ $state == started ]] || fly machine start "$id" --app "$app" >/dev/null
-  fly machine wait "$id" --app "$app" --state started --wait-timeout 5m >/dev/null
-  fly machine stop "$id" --app "$app" >/dev/null
+  # Once the slot is in GATEWAY_BROKER_SLOTS, the broker's reconciler stops a
+  # Machine that holds no session, often before this sees it started. A start
+  # followed by a stop someone else made still booted the new image.
+  booted=""
+  for _ in $(seq 1 150); do
+    state=$(machine_state "$app" "$id")
+    case $state in
+      starting | started) booted=1 ;;
+      stopping | stopped) [[ -n $booted ]] && break ;;
+    esac
+    [[ $state == started ]] && break
+    sleep 2
+  done
+  [[ -n $booted ]] || { log "$app ($id) did not boot; it is $state"; exit 1; }
+  [[ $state == started ]] && fly machine stop "$id" --app "$app" >/dev/null
   fly machine wait "$id" --app "$app" --state stopped --wait-timeout 2m >/dev/null
   slots+=("$app:$id")
 done
