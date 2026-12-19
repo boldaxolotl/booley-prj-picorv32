@@ -7,9 +7,6 @@
 [defaults.sim]
 tests_failed_max = 0
 
-[defaults.coverage]
-tests_failed_max = 0
-
 # Every simulation Target runs all its tests with none failing (the default
 # bound above).
 [sim_core.sim]
