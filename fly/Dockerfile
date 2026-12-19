@@ -68,6 +68,15 @@ RUN git add -A \
  && python3 -c 'from pathlib import Path; from booley.measurement.metrics_file import load_metrics_rules; load_metrics_rules(Path("/work"))' \
  && test -z "$(git status --porcelain)"
 
+# Codex's gateway provider, written now rather than at start. Booley 0.6.0's
+# registrar starts T3 Code before it writes this config, and T3 Code's first
+# check of Codex then reports it unauthenticated until the visitor clicks
+# Refresh (boldaxolotl/booley#7953). At start the registrar finds the gateway
+# entries current. Remove this step once the base image has a fix for #7953.
+RUN python -c 'from booley.harness import incontainer_register as r; r._publish_auto_choice(); from booley.runtime import session; print(session.register_incontainer_cli("codex"))' \
+ && grep -q '^model_provider = "booley_gateway"' "$HOME/.codex/config.toml" \
+ && grep -q '^\[model_providers\.booley_gateway\.auth\]' "$HOME/.codex/config.toml"
+
 USER root
 COPY fly/rootfs/ /
 COPY fly/t3_policy.py /tmp/t3_policy.py
