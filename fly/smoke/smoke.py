@@ -38,6 +38,8 @@ CONTAINER = f"booley-demo-smoke-{secrets.token_hex(4)}"
 PUBLIC_URL = "https://slot.example"
 PROXY = "http://127.0.0.1:3128"
 STUB_PORT = 8443
+# The broker waits 60 s for the slot to answer; the whole start must fit.
+START_BUDGET_S = 45
 STUB_LOG = "/tmp/stub-broker.jsonl"
 HERE = Path(__file__).resolve().parent
 AGENT_ENV = [
@@ -163,14 +165,36 @@ def reporter_checks(doc: dict) -> None:
     seen = wait_heartbeat(lambda body: (body.get("last_activity_at") or "") >= stamp)
     check(seen is not None, "a thread turn shows in last_activity_at")
 
-    job = "nohup python3 -c 'import time; time.sleep(300)' booley.harness.standalone_worker >/dev/null 2>&1 &"
-    as_agent(job)
-    check(wait_heartbeat(lambda body: body.get("job_running") is True) is not None,
-          "a running Job shows as job_running")
-    as_agent("pkill -f booley.harness.standalone_worker")
-    time.sleep(1)
-    time.sleep(5)
-    check(_last_job_state() is False, "job_running clears when the Job ends")
+    # Terminal output alone (a `watch` left running) is not the visitor.
+    time.sleep(2)
+    output_at = time.time()
+    as_agent("mkdir -p ~/.t3/userdata/logs/terminals && echo out >> ~/.t3/userdata/logs/terminals/smoke.log")
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(output_at))
+    time.sleep(12)
+    latest = _last_body().get("last_activity_at") or ""
+    check(bool(latest) and latest < stamp, "terminal output alone is no activity", latest)
+
+    # Keystrokes in a terminal reach T3 Code as ws.rpc.terminal.write spans.
+    span = json.dumps({"type": "effect-span", "name": "ws.rpc.terminal.write",
+                       "startTimeUnixNano": str(time.time_ns())}, separators=(",", ":"))
+    as_agent(f"echo '{span}' >> ~/.t3/userdata/logs/server.trace.ndjson")
+    seen = wait_heartbeat(lambda body: (body.get("last_activity_at") or "") >= stamp)
+    check(seen is not None, "terminal input shows in last_activity_at")
+
+    check(_last_job_state() is False, "an idle MCP server is no Job")
+    jobs = (
+        (("nohup python3 -c 'import time; time.sleep(300)' booley.harness.standalone_worker"
+          " >/dev/null 2>&1 &"), "booley.harness.standalone_worker", "a detached Job"),
+        (("nohup python3 -c 'import subprocess; subprocess.run([\"sleep\", \"300\"])'"
+          " booley.mcp.server >/dev/null 2>&1 &"), "booley.mcp.server", "an MCP endpoint run"),
+    )
+    for start, marker, what in jobs:
+        as_agent(start)
+        check(wait_heartbeat(lambda body: body.get("job_running") is True) is not None,
+              f"{what} shows as job_running")
+        as_agent(f"pkill -f '^python3 -c .* {marker}$'; pkill -x sleep")
+        time.sleep(6)
+        check(_last_job_state() is False, f"job_running clears when {what} ends")
 
     clock = as_agent("curl -sS --max-time 5 http://127.0.0.1:3790/clock.json")
     try:
@@ -226,8 +250,8 @@ def processes_holding(value: str) -> list[str]:
     return found
 
 
-def own_key_checks(doc: dict, base: str, cookie: str) -> str:
-    """Switch to an own (fake) OpenAI key; returns the key."""
+def own_key_checks(doc: dict, base: str, cookie: str) -> tuple[str, str]:
+    """Switch to own (fake) OpenAI, then Anthropic, keys; returns both keys."""
     for host in ("claude.ai", "chatgpt.com", "auth.openai.com"):
         refused = as_agent(f"curl -sS -o /dev/null --max-time 20 https://{host}/")
         check(refused.returncode != 0, f"subscription sign-in host {host} is refused")
@@ -239,33 +263,15 @@ def own_key_checks(doc: dict, base: str, cookie: str) -> str:
     check(as_root("test", "-e", "/run/booley-demo/agent/gateway-token").returncode == 0,
           "own key: the sponsored token is kept after declining")
 
-    old_pid = t3_server_pid()
     before = set(as_root("pgrep", "-u", "agent").stdout.split())
     probe = set(as_root("pgrep", "-u", "agent", "-f", "activity_probe.py").stdout.split())
     fake_key = "sk-proj-" + secrets.token_urlsafe(32)
-    env = [arg for pair in AGENT_ENV for arg in ("-e", pair)]
-    switched = run("docker", "exec", "-i", "-u", "agent", "-w", "/work", *env, CONTAINER,
-                   "booley-demo-own-key", stdin=f"yes\nopenai\n{fake_key}\n")
+    switched, new_pid = switch_key(base, "openai", fake_key)
     check(switched.returncode == 0, "own key: the switch succeeds", switched.stderr)
     check(fake_key not in switched.stdout + switched.stderr, "own key: the key is not echoed")
     check(as_root("test", "-e", "/run/booley-demo/agent/gateway-token").returncode != 0,
           "own key: the sponsored token file is gone")
-
-    deadline = time.monotonic() + 90
-    new_pid = ""
-    while time.monotonic() < deadline:
-        new_pid = t3_server_pid()
-        status = 0
-        try:
-            status, _, _ = http("GET", f"{base}/")
-        except OSError:
-            pass
-        if new_pid and new_pid != old_pid and status == 200 and as_root(
-            "pgrep", "-u", "agent", "-f", "restart-sandbox|start-sandbox"
-        ).returncode != 0:
-            break
-        time.sleep(1)
-    check(bool(new_pid) and new_pid != old_pid, "own key: T3 Code restarted",
+    check(bool(new_pid), "own key: T3 Code restarted",
           as_agent("cat ~/.booley-demo/restart.log").stdout[-500:])
 
     survivors = (set(as_root("pgrep", "-u", "agent").stdout.split()) & before) - probe
@@ -292,12 +298,49 @@ def own_key_checks(doc: dict, base: str, cookie: str) -> str:
     except (OSError, ValueError):
         session = {}
     check(session.get("authenticated") is True, "own key: the browser stays signed in")
-    return fake_key
+
+    anthropic_key = "sk-ant-api03-" + secrets.token_urlsafe(32)
+    switched, new_pid = switch_key(base, "anthropic", anthropic_key)
+    check(switched.returncode == 0 and bool(new_pid), "own key: a switch to Anthropic succeeds",
+          switched.stderr + as_agent("cat ~/.booley-demo/restart.log").stdout[-500:])
+    environ = as_agent(f"cat /proc/{new_pid}/environ").stdout if new_pid else ""
+    check(f"ANTHROPIC_API_KEY={anthropic_key}" in environ,
+          "own key: T3 Code runs with the visitor's Anthropic key")
+    routed = as_agent("grep -lsF gw.booley.dev ~/.claude/settings.json ~/.claude.json"
+                      " ~/.codex/config.toml").stdout
+    check(not routed.strip(), "own key: no Agent CLI is routed through the gateway", routed)
+    return fake_key, anthropic_key
+
+
+def switch_key(base: str, vendor: str, key: str) -> tuple[subprocess.CompletedProcess, str]:
+    """Run booley-demo-own-key for *vendor*; return its result and T3 Code's new PID."""
+    old_pid = t3_server_pid()
+    env = [arg for pair in AGENT_ENV for arg in ("-e", pair)]
+    switched = run("docker", "exec", "-i", "-u", "agent", "-w", "/work", *env, CONTAINER,
+                   "booley-demo-own-key", stdin=f"yes\n{vendor}\n{key}\n")
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        new_pid = t3_server_pid()
+        status = 0
+        try:
+            status, _, _ = http("GET", f"{base}/")
+        except OSError:
+            pass
+        if new_pid and new_pid != old_pid and status == 200 and as_root(
+            "pgrep", "-u", "agent", "-f", "restart-sandbox|start-sandbox"
+        ).returncode != 0:
+            return switched, new_pid
+        time.sleep(1)
+    return switched, ""
+
+
+def _last_body() -> dict:
+    records = heartbeats()
+    return json.loads(records[-1]["body"]) if records else {}
 
 
 def _last_job_state() -> bool | None:
-    records = heartbeats()
-    return json.loads(records[-1]["body"]).get("job_running") if records else None
+    return _last_body().get("job_running")
 
 
 def main(image: str) -> int:
@@ -330,6 +373,7 @@ def smoke(base: str) -> int:
 
     start_stub_broker()
     payload, doc = handoff()
+    begun = time.monotonic()
     result = as_root("booley-demo-session", "begin", stdin=payload)
     check(result.returncode == 0 and not result.stdout, "begin accepts the hand-off, prints nothing",
           result.stderr)
@@ -352,6 +396,23 @@ def smoke(base: str) -> int:
             break
         time.sleep(1)
     check(status == 200, "T3 Code answers HTTP 200 within 60 s", str(status))
+    while time.monotonic() < deadline and as_root("test", "-e", "/run/booley-demo/started").returncode:
+        time.sleep(0.5)
+    took = time.monotonic() - begun
+    check(as_root("test", "-e", "/run/booley-demo/started").returncode == 0 and took <= START_BUDGET_S,
+          f"the Sandbox starts within {START_BUDGET_S} s of the hand-off", f"{took:.1f} s")
+    check(as_root("test", "-e", "/run/booley-demo/failed").returncode != 0,
+          "the Sandbox start reports no failure")
+
+    # The image's T3 Code policy: the sponsored model, and the clock first.
+    policy = json.loads(as_root("cat", "/etc/t3code/policy.json").stdout or "{}")
+    settings = policy.get("settings", {})
+    selection = settings.get("defaultModelSelection", {}).get("value", {})
+    check(selection == {"instanceId": "codex", "model": "gpt-6-luna"},
+          "T3 Code's model picker defaults to the sponsored model", str(selection))
+    scripts = settings.get("defaultProjectScripts", {}).get("value", [{}])
+    check(scripts[0].get("previewUrl") == "http://127.0.0.1:3790/",
+          "the session clock is the Project's first action", str(scripts[:1]))
 
     # Egress, as uid 1000.
     probe = (
@@ -403,7 +464,7 @@ def smoke(base: str) -> int:
 
     reporter_checks(doc)
     cookie = headers.get("set-cookie", "").split(";", 1)[0]
-    fake_key = own_key_checks(doc, base, cookie)
+    fake_keys = own_key_checks(doc, base, cookie)
 
     # Secrets never reach the platform log.
     logs = run("docker", "logs", CONTAINER)
@@ -412,7 +473,8 @@ def smoke(base: str) -> int:
                         ("callback secret", doc["callback_secret"])):
         check(value not in log_text, f"no {name} in the container's stdout or stderr")
     check("token=" not in log_text, "no pairing link in the container's stdout or stderr")
-    check(fake_key not in log_text, "no own API key in the container's stdout or stderr")
+    check(not any(key in log_text for key in fake_keys),
+          "no own API key in the container's stdout or stderr")
 
     print(f"\n{failures} failed check(s)")
     return 1 if failures else 0

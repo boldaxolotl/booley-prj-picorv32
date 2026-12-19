@@ -214,8 +214,8 @@ def run(app: str, peer_ip: str | None) -> int:
     fly.call("POST", fly.machine("/start"))
     fly.wait("started", 60)
     print(f"      restarted in {time.monotonic() - began:.1f} s")
-    wiped = fly.exec(["bash", "-c", "test ! -e /run/booley-demo/handed-off "
-                      "&& test ! -e /home/agent/.booley-demo/livecheck"])
+    wiped = fly.exec(["bash", "-c", ("test ! -e /run/booley-demo/handed-off "
+                                     "&& test ! -e /home/agent/.booley-demo/livecheck")])
     check(not fails(wiped), "a stop wipes the session (hand-off and files gone)")
     fly.call("POST", fly.machine("/stop"))
     fly.wait("stopped", 120)

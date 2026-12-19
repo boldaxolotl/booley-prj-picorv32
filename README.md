@@ -70,6 +70,22 @@ For any other warning, type `/booley-heal` in the thread.
 Run Flows one at a time, hand the agent the prepared Zbb change, then
 experiment on your own.
 
+### In a hosted session
+
+The hosted demo opens this Project in T3 Code on a Fly.io machine, with no
+setup on your side. It differs from a local run in three ways:
+
+- **Model.** The agent runs on a sponsored model through the Booley demo
+  gateway, so you need no account or key. Your prompts go to OpenAI through
+  the gateway.
+- **Time.** A session has a time limit and ends early after a stretch with no
+  activity. Click **Session clock** in the thread details panel to see the
+  time left; it warns you before the end. When it ends, the machine and
+  everything in it are wiped.
+- **Own key.** To use your own Anthropic or OpenAI API key instead, run
+  `booley-demo-own-key` in a T3 Code terminal and read its notice first.
+  Signing in with a Claude plan or ChatGPT is not available.
+
 ### 1. Ask the agent to run things
 
 In a T3 Code thread on the main checkout, try these, one at a time:

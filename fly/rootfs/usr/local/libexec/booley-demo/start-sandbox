@@ -23,12 +23,17 @@ python -m booley.runtime.incontainer_git_identity_cleanup \
 # Booley 0.6.0's registrar gives up when `t3 project add` meets a server that
 # is still migrating its fresh database (ServerOwnsDatabaseError, exit 1; see
 # boldaxolotl/booley#7922), and every demo session starts on a fresh one.
-# Register the Project until it holds; an existing registration counts.
+# Register the Project until it holds; an existing registration counts. A
+# registered Project means T3 Code serves it, which is what a session needs,
+# so that decides the exit status; the registrar's own status is reported.
 for _ in $(seq 1 150); do
   if out=$(t3 project add --base-dir "$HOME/.t3" --title picorv32 /work 2>&1) \
      || [[ $out == *ProjectAlreadyExistsError* ]]; then
     echo "booley-demo: the Project is registered in T3 Code" >&2
-    exit "$status"
+    if ((status != 0)); then
+      echo "booley-demo: the registrar exited $status; booley doctor shows why" >&2
+    fi
+    exit 0
   fi
   sleep 0.2
 done

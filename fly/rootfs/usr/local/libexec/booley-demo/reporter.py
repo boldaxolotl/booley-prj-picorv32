@@ -35,7 +35,9 @@ PAGE = Path(__file__).with_name("clock.html")
 HEARTBEAT_PATH = "/heartbeat"
 DEFAULT_INTERVAL_S = 30
 PAGE_PORT = int(os.environ.get("BOOLEY_DEMO_CLOCK_PORT", "3790"))
-# A Booley Job or Flow: a detached Job's worker, or the CLI running work.
+# A Booley Job or Flow: any process the MCP server started (its endpoints run
+# as children), a detached Job's worker, or the CLI running work.
+MCP_SERVER_MODULE = "booley.mcp.server"
 JOB_MARKERS = ("booley.harness.standalone_worker",)
 JOB_COMMANDS = {"flow", "measure", "coverage"}
 
@@ -65,17 +67,37 @@ def is_job(argv: list[str]) -> bool:
     return False
 
 
-def job_running() -> bool:
+def process_table() -> dict[int, tuple[int, list[str]]]:
+    """Map each pid to its parent pid and argv, from /proc."""
+    table = {}
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue
         try:
             raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+            stat = Path(f"/proc/{pid}/stat").read_text(errors="replace")
         except OSError:
             continue
-        if raw and is_job(raw.rstrip(b"\0").decode(errors="replace").split("\0")):
+        # The command name in parentheses may hold spaces; the ppid follows it.
+        ppid = int(stat.rsplit(")", 1)[1].split()[1])
+        table[int(pid)] = (ppid, raw.rstrip(b"\0").decode(errors="replace").split("\0"))
+    return table
+
+
+def under_mcp_server(pid: int, table: dict[int, tuple[int, list[str]]]) -> bool:
+    seen = set()
+    parent = table[pid][0]
+    while parent in table and parent not in seen:
+        seen.add(parent)
+        if MCP_SERVER_MODULE in table[parent][1]:
             return True
+        parent = table[parent][0]
     return False
+
+
+def job_running() -> bool:
+    table = process_table()
+    return any(is_job(argv) or under_mcp_server(pid, table) for pid, (_ppid, argv) in table.items())
 
 
 def post(config: dict, body: dict) -> tuple[int, dict | None]:
@@ -122,7 +144,7 @@ def heartbeat_loop(config: dict) -> None:
 
 
 class ClockHandler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:  # noqa: N802 - http.server's name
+    def do_GET(self) -> None:
         if self.path == "/clock.json":
             with clock_lock:
                 body = json.dumps(clock).encode()
