@@ -13,7 +13,10 @@ agent user (uid 1000) that:
   pairing link signs a browser in once, and only with its token;
 - no pairing token, gateway token or callback secret reaches the container's
   stdout or stderr;
-- Doctor reports no egress WARN or FAIL and needs no unproxied waiver.
+- Doctor reports no egress WARN or FAIL and needs no unproxied waiver;
+- against a stub broker, heartbeats arrive with the callback secret, reflect
+  a simulated thread turn and a running Job, and stop when the reporter is
+  killed; the clock page shows the broker's clock.
 
 Exits non-zero on the first failed check and removes the container.
 """
@@ -28,11 +31,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlsplit
 
 CONTAINER = f"booley-demo-smoke-{secrets.token_hex(4)}"
 PUBLIC_URL = "https://slot.example"
 PROXY = "http://127.0.0.1:3128"
+STUB_PORT = 8443
+STUB_LOG = "/tmp/stub-broker.jsonl"
+HERE = Path(__file__).resolve().parent
 AGENT_ENV = [
     "BOOLEY_EGRESS=proxy",
     f"HTTP_PROXY={PROXY}",
@@ -101,9 +108,92 @@ def handoff(version: int = 1) -> tuple[str, dict]:
         "session_id": 7,
         "gateway_token": "bgw_" + secrets.token_urlsafe(32),
         "callback_secret": secrets.token_urlsafe(32),
-        "broker_url": "https://gw.example/demo",
+        "broker_url": f"https://localhost:{STUB_PORT}/demo",
     }
     return json.dumps(doc) + "\n", doc
+
+
+def start_stub_broker() -> None:
+    """Run stub_broker.py in the container on https://localhost:STUB_PORT, trusted."""
+    script = (HERE / "stub_broker.py").read_text(encoding="utf-8")
+    setup = (
+        "set -e; cd /tmp; cat > stub_broker.py; "
+        "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 "
+        "-subj /CN=localhost -addext subjectAltName=DNS:localhost "
+        "-keyout stub.key -out stub.crt 2>/dev/null; "
+        "cat stub.crt >> /etc/ssl/certs/ca-certificates.crt; "
+        f"nohup python3 stub_broker.py {STUB_PORT} stub.crt stub.key {STUB_LOG} "
+        ">/dev/null 2>&1 &"
+    )
+    result = as_root("bash", "-c", setup, stdin=script)
+    check(result.returncode == 0, "stub broker starts", result.stderr)
+
+
+def heartbeats() -> list[dict]:
+    raw = as_root("cat", STUB_LOG).stdout
+    return [json.loads(line) for line in raw.splitlines() if line.strip()]
+
+
+def wait_heartbeat(predicate, timeout: float = 25) -> dict | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for record in reversed(heartbeats()):
+            body = json.loads(record["body"])
+            if predicate(body):
+                return body
+        time.sleep(1)
+    return None
+
+
+def reporter_checks(doc: dict) -> None:
+    first = wait_heartbeat(lambda body: True)
+    records = heartbeats()
+    check(first is not None, "heartbeats reach the broker")
+    check(bool(records) and all(r["auth"] == f"Bearer {doc['callback_secret']}" for r in records),
+          "every heartbeat carries the callback secret")
+    check(bool(records) and all(r["path"] == "/demo/heartbeat" for r in records),
+          "heartbeats go to the broker's heartbeat path")
+    check(first is not None and first.get("version") == 1 and first.get("session_id") == 7,
+          "heartbeat names the session", str(first))
+
+    # A thread turn writes T3 Code's provider log.
+    turn_at = time.time()
+    as_agent("mkdir -p ~/.t3/userdata/logs/provider && echo turn >> ~/.t3/userdata/logs/provider/smoke.log")
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(turn_at - 1))
+    seen = wait_heartbeat(lambda body: (body.get("last_activity_at") or "") >= stamp)
+    check(seen is not None, "a thread turn shows in last_activity_at")
+
+    job = "nohup python3 -c 'import time; time.sleep(300)' booley.harness.standalone_worker >/dev/null 2>&1 &"
+    as_agent(job)
+    check(wait_heartbeat(lambda body: body.get("job_running") is True) is not None,
+          "a running Job shows as job_running")
+    as_agent("pkill -f booley.harness.standalone_worker")
+    time.sleep(1)
+    time.sleep(5)
+    check(_last_job_state() is False, "job_running clears when the Job ends")
+
+    clock = as_agent("curl -sS --max-time 5 http://127.0.0.1:3790/clock.json")
+    try:
+        answer = json.loads(clock.stdout)
+    except json.JSONDecodeError:
+        answer = {}
+    check(answer.get("status") == "live" and answer.get("warning") == "idle"
+          and answer.get("remaining_s") == 120, "the clock page has the broker's clock", clock.stdout)
+    page = as_agent("curl -sS --max-time 5 http://127.0.0.1:3790/")
+    check("Demo session" in page.stdout, "the clock page serves its HTML")
+    check("callback_secret" not in clock.stdout and doc["callback_secret"] not in clock.stdout,
+          "the clock page holds no secret")
+
+    as_root("pkill", "-f", "booley-demo/reporter.py")
+    time.sleep(3)
+    count = len(heartbeats())
+    time.sleep(6)
+    check(len(heartbeats()) == count, "heartbeats stop when the reporter is killed")
+
+
+def _last_job_state() -> bool | None:
+    records = heartbeats()
+    return json.loads(records[-1]["body"]).get("job_running") if records else None
 
 
 def main(image: str) -> int:
@@ -134,6 +224,7 @@ def smoke(base: str) -> int:
           "begin refuses an unknown hand-off version")
     check(as_agent("true").returncode == 0, "container is up")
 
+    start_stub_broker()
     payload, doc = handoff()
     result = as_root("booley-demo-session", "begin", stdin=payload)
     check(result.returncode == 0 and not result.stdout, "begin accepts the hand-off, prints nothing",
@@ -195,6 +286,8 @@ def smoke(base: str) -> int:
           "the pairing token signs a browser in", str(good))
     again, _, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": token})
     check(again >= 400, "the pairing token works only once", str(again))
+
+    reporter_checks(doc)
 
     # Doctor.
     doctor = as_agent("booley doctor 2>&1", timeout=300)

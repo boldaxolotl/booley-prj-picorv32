@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo session</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1c1c1c; --muted: #666; --bg: #fafafa;
+          --warn-bg: #fff4d6; --warn-fg: #6b4a00; --end-bg: #fde2e2; --end-fg: #7a1010; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ececec; --muted: #a0a0a0; --bg: #161616;
+            --warn-bg: #3d3000; --warn-fg: #ffd970; --end-bg: #4a1414; --end-fg: #ffb3b3; }
+  }
+  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
+  #left { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #why { color: var(--muted); }
+  .banner { margin-top: 12px; padding: 10px 12px; border-radius: 6px; }
+  .warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .end { background: var(--end-bg); color: var(--end-fg); }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Demo session</h1>
+<div id="left">–:––</div>
+<div id="why">Waiting for the session clock…</div>
+<div id="warning" class="banner warn" hidden></div>
+<div id="ended" class="banner end" hidden>
+  This session is ending. <a id="endlink" href="#" target="_blank" rel="noopener">What happened, and how to start a new one</a>.
+</div>
+<script>
+  let clock = null, fetchedAt = 0;
+  const pad = n => String(n).padStart(2, "0");
+  const fmt = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+  function render() {
+    if (!clock || clock.status !== "live") return;
+    const elapsed = (Date.now() - fetchedAt) / 1000;
+    const now = Date.parse(clock.now) / 1000 + elapsed;
+    const left = clock.remaining_s - elapsed;
+    document.getElementById("left").textContent = fmt(left);
+    document.getElementById("why").textContent = clock.ends_by === "cap"
+      ? "until the session's time limit"
+      : "until the session stops for inactivity (any chat turn, terminal input or running Job resets this)";
+    const warning = document.getElementById("warning");
+    if (clock.warning === "cap") {
+      warning.textContent = `The session's time limit is in ${fmt(Date.parse(clock.cap_at) / 1000 - now)}. Save anything you want to keep: the Machine is wiped when it stops.`;
+    } else if (clock.warning === "idle") {
+      warning.textContent = `No activity for a while: the session stops in ${fmt(Date.parse(clock.idle_at) / 1000 - now)} unless you do something.`;
+    }
+    warning.hidden = !clock.warning;
+    if (clock.end_page_url) document.getElementById("endlink").href = clock.end_page_url;
+    document.getElementById("ended").hidden = !(clock.end_page_url && (clock.warning || left <= 60));
+  }
+  async function refresh() {
+    try {
+      const response = await fetch("/clock.json", { cache: "no-store" });
+      const next = await response.json();
+      if (next.status === "live" && (!clock || next.received_at !== clock.received_at)) {
+        // The page and the reporter share the Machine's clock.
+        clock = next; fetchedAt = next.received_at * 1000;
+      }
+    } catch (e) {
+      document.getElementById("ended").hidden = !(clock && clock.end_page_url);
+    }
+  }
+  refresh(); setInterval(refresh, 5000); setInterval(render, 1000);
+</script>
+</body>
+</html>

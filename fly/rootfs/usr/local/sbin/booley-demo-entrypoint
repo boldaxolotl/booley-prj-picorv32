@@ -7,9 +7,10 @@
 # 3. start the public listener (0.0.0.0:8080 -> T3 Code on 127.0.0.1:3773)
 #    as booley-fwd;
 # 4. wait for the broker's hand-off (`booley-demo-session begin`);
-# 5. start the Sandbox as `agent`: no sudo, no capabilities, no new
+# 5. start the activity reporter as booley-report (heartbeats, clock page);
+# 6. start the Sandbox as `agent`: no sudo, no capabilities, no new
 #    privileges. Booley's registrar starts T3 Code, registers the Project and
-#    sets up the Agent CLIs.
+#    sets up the Agent CLIs. Then the activity probe, as `agent`.
 # If the proxy or the listener dies, the entrypoint exits and the Machine stops.
 #
 # The broker boots each Machine once after a deploy and stops it before any
@@ -63,8 +64,17 @@ until [[ -e $STATE/handed-off ]]; do
   sleep 0.2
 done
 
-log "starting the Sandbox"
 proxy_url="http://127.0.0.1:$PROXY_PORT"
+
+# The reporter heartbeats from the hand-off on; the broker owns idle and cap.
+log "starting the activity reporter"
+install -d -o agent -g agent -m 0755 "$STATE/activity"
+drop_to booley-report env -i PATH=/usr/bin:/bin HOME=/nonexistent \
+  HTTPS_PROXY="$proxy_url" https_proxy="$proxy_url" \
+  NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 \
+  python3 -I /usr/local/libexec/booley-demo/reporter.py &
+
+log "starting the Sandbox"
 (
   cd /work
   drop_to agent env HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash \
@@ -94,6 +104,9 @@ if (( registered )); then
 else
   log "could not register the Project in T3 Code"
 fi
+log "starting the activity probe"
+drop_to agent env -i PATH=/usr/bin:/bin HOME=/home/agent \
+  python3 -I /usr/local/libexec/booley-demo/activity_probe.py &
 touch "$STATE/started"
 
 # The registrar leaves T3 Code, the MCP server and the Dashboard running
