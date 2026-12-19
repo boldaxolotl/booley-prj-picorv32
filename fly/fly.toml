@@ -1,0 +1,22 @@
+# One demo slot: a Fly app with one Machine. fly/deploy.sh passes the app name
+# and the image; nothing here names or builds the image (fly/Dockerfile's FROM
+# is the only base image).
+primary_region = "fra"
+
+# The broker alone starts and stops the Machine: no request-triggered start,
+# no automatic stop.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_start_machines = false
+  auto_stop_machines = "off"
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+[[vm]]
+  size = "performance-2x"
+  memory = "16gb"

@@ -89,6 +89,17 @@ The contract is `booley_gateway/machine.py` in the gateway repository.
 - `pair --ttl SECONDS`: prints a T3 Code pairing link on the slot's hostname:
   `BOOLEY_DEMO_PUBLIC_URL`, else `https://$FLY_APP_NAME.fly.dev`.
 
+## Deploy and live check
+
+```bash
+fly/deploy.sh --slots 3            # build, push, deploy, pre-boot; prints GATEWAY_BROKER_SLOTS
+python3 fly/livecheck.py booley-demo-1 --peer-ip <another slot's 6PN address>
+```
+
+`deploy.sh` is safe to re-run. `livecheck.py` plays the broker with fake
+secrets and leaves the Machine stopped. Run it on every slot before launch and
+after each deploy.
+
 ## Smoke test
 
 `fly/smoke/smoke.py` boots the image in plain Docker with `NET_ADMIN` and plays
