@@ -1,0 +1,32 @@
+name: Fly demo image
+
+on:
+  pull_request:
+    paths: ["fly/**", "overlay/**", ".github/workflows/fly-demo.yml"]
+  push:
+    branches: [main]
+    paths: ["fly/**", "overlay/**", ".github/workflows/fly-demo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: fly-demo-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # The Sandbox Image is over 6 GB; make room for it and the demo layers.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the demo image
+        run: docker build -f fly/Dockerfile -t booley-demo-fly:ci .
+
+      - name: Smoke test
+        run: python3 fly/smoke/smoke.py booley-demo-fly:ci

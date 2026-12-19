@@ -1,0 +1,224 @@
+"""Smoke test of the Fly demo image in plain Docker (seam 2 of booley#5937).
+
+Usage: python3 fly/smoke/smoke.py IMAGE
+
+Needs Docker and internet access (the proxy check reaches api.openai.com).
+Boots IMAGE with CAP_NET_ADMIN (Fly gives a Machine's root that by default),
+plays the broker's part (hand-off, readiness, pairing), and checks as the
+agent user (uid 1000) that:
+
+- direct IPv4 and IPv6 egress fail; through the proxy an allowed host
+  answers and a disallowed host is refused; `nft flush ruleset` fails;
+- T3 Code answers HTTP 200, the Project is registered by name, and the
+  pairing link signs a browser in once, and only with its token;
+- no pairing token, gateway token or callback secret reaches the container's
+  stdout or stderr;
+- Doctor reports no egress WARN or FAIL and needs no unproxied waiver.
+
+Exits non-zero on the first failed check and removes the container.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+CONTAINER = f"booley-demo-smoke-{secrets.token_hex(4)}"
+PUBLIC_URL = "https://slot.example"
+PROXY = "http://127.0.0.1:3128"
+AGENT_ENV = [
+    "BOOLEY_EGRESS=proxy",
+    f"HTTP_PROXY={PROXY}",
+    f"HTTPS_PROXY={PROXY}",
+    f"http_proxy={PROXY}",
+    f"https_proxy={PROXY}",
+    "NO_PROXY=localhost,127.0.0.1",
+    "no_proxy=localhost,127.0.0.1",
+]
+EGRESS_CHECK_IDS = ("sandbox.egress-proxy", "sandbox.direct-egress", "sandbox.unproxied")
+
+failures = 0
+
+
+def check(ok: bool, what: str, detail: str = "") -> None:
+    global failures
+    print(f"{'PASS' if ok else 'FAIL'}  {what}{f'  ({detail})' if detail and not ok else ''}")
+    if not ok:
+        failures += 1
+
+
+def run(*args: str, stdin: str | None = None, timeout: float = 120) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        list(args), input=stdin, capture_output=True, text=True, timeout=timeout, check=False
+    )
+
+
+def as_agent(script: str, timeout: float = 120) -> subprocess.CompletedProcess:
+    env = [arg for pair in AGENT_ENV for arg in ("-e", pair)]
+    return run(
+        "docker", "exec", "-u", "agent", "-w", "/work", *env, CONTAINER, "bash", "-lc", script,
+        timeout=timeout,
+    )
+
+
+def as_root(*argv: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+    flags = ["-i"] if stdin is not None else []
+    return run("docker", "exec", *flags, "-u", "0", CONTAINER, *argv, stdin=stdin)
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def http(method: str, url: str, body: dict | None = None) -> tuple[int, dict, str]:
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, method=method)
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, _lower(response.headers), response.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, _lower(exc.headers), exc.read().decode()
+
+
+def _lower(headers) -> dict:
+    return {key.lower(): value for key, value in headers.items()}
+
+
+def handoff(version: int = 1) -> tuple[str, dict]:
+    doc = {
+        "version": version,
+        "session_id": 7,
+        "gateway_token": "bgw_" + secrets.token_urlsafe(32),
+        "callback_secret": secrets.token_urlsafe(32),
+        "broker_url": "https://gw.example/demo",
+    }
+    return json.dumps(doc) + "\n", doc
+
+
+def main(image: str) -> int:
+    port = free_port()
+    started = run(
+        "docker", "run", "-d", "--name", CONTAINER, "--cap-add", "NET_ADMIN",
+        "-e", f"BOOLEY_DEMO_PUBLIC_URL={PUBLIC_URL}", "-p", f"127.0.0.1:{port}:8080", image,
+    )
+    if started.returncode != 0:
+        print(started.stderr, file=sys.stderr)
+        return 1
+    base = f"http://127.0.0.1:{port}"
+    try:
+        return smoke(base)
+    finally:
+        if failures:
+            print(run("docker", "logs", CONTAINER).stderr[-4000:], file=sys.stderr)
+        run("docker", "rm", "-f", CONTAINER)
+
+
+def smoke(base: str) -> int:
+    time.sleep(2)
+    # Before the hand-off: pre-boot state.
+    check(as_root("booley-demo-session", "pair", "--ttl", "120").returncode != 0,
+          "pair refuses before the hand-off")
+    bad, _ = handoff(version=2)
+    check(as_root("booley-demo-session", "begin", stdin=bad).returncode != 0,
+          "begin refuses an unknown hand-off version")
+    check(as_agent("true").returncode == 0, "container is up")
+
+    payload, doc = handoff()
+    result = as_root("booley-demo-session", "begin", stdin=payload)
+    check(result.returncode == 0 and not result.stdout, "begin accepts the hand-off, prints nothing",
+          result.stderr)
+    check(as_root("booley-demo-session", "begin", stdin=payload).returncode != 0,
+          "a second begin is refused")
+    secret_mode = as_root("stat", "-c", "%U %a", "/run/booley-demo/reporter.json").stdout.strip()
+    check(secret_mode == "booley-report 400", "callback secret readable by booley-report only",
+          secret_mode)
+    check(as_agent("cat /run/booley-demo/reporter.json").returncode != 0,
+          "agent cannot read the callback secret")
+
+    deadline = time.monotonic() + 60
+    status = 0
+    while time.monotonic() < deadline:
+        try:
+            status, _, _ = http("GET", f"{base}/")
+        except OSError:
+            status = 0
+        if status == 200:
+            break
+        time.sleep(1)
+    check(status == 200, "T3 Code answers HTTP 200 within 60 s", str(status))
+
+    # Egress, as uid 1000.
+    probe = (
+        "python3 -c 'import socket,sys; s=socket.socket(socket.{fam}); s.settimeout(4);\n"
+        "try:\n s.connect((\"{host}\", 443)); sys.exit(0)\nexcept OSError: sys.exit(1)'"
+    )
+    check(as_agent(probe.format(fam="AF_INET", host="1.1.1.1")).returncode == 1,
+          "direct IPv4 egress fails")
+    check(as_agent(probe.format(fam="AF_INET6", host="2606:4700:4700::1111")).returncode == 1,
+          "direct IPv6 egress fails")
+    allowed = as_agent("curl -sS -o /dev/null -w '%{http_code}' --max-time 20 https://api.openai.com/v1/models")
+    check(allowed.stdout.strip() not in ("", "000"), "an allowed host answers through the proxy",
+          allowed.stdout + allowed.stderr)
+    blocked = as_agent("curl -sS -o /dev/null --max-time 20 https://example.com/")
+    check(blocked.returncode != 0, "a disallowed host is refused through the proxy")
+    check(as_agent("nft flush ruleset").returncode != 0, "agent cannot flush the egress rules")
+    check(as_root("nft", "list", "table", "inet", "booley_demo").returncode == 0,
+          "egress rules still installed")
+    check(as_agent("command -v sudo").returncode != 0, "agent has no sudo")
+
+    # T3 Code: the Project, then pairing.
+    registered = as_agent("t3 project add --base-dir /home/agent/.t3 --title picorv32 /work 2>&1")
+    check("ProjectAlreadyExistsError" in registered.stdout, "the Project is registered",
+          registered.stdout[-300:])
+    pair = as_root("booley-demo-session", "pair", "--ttl", "120")
+    lines = [line for line in pair.stdout.splitlines() if line.strip()]
+    link = lines[-1] if lines else ""
+    parts = urlsplit(link)
+    check(pair.returncode == 0 and link.startswith(f"{PUBLIC_URL}/") and "token=" in parts.fragment,
+          "pair prints a link on the public hostname", pair.stderr)
+    token = parts.fragment.split("token=", 1)[-1]
+    wrong, _, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": "x" + token[1:]})
+    check(wrong >= 400, "a wrong pairing token is refused", str(wrong))
+    good, headers, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": token})
+    check(good == 200 and "t3_session" in headers.get("set-cookie", ""),
+          "the pairing token signs a browser in", str(good))
+    again, _, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": token})
+    check(again >= 400, "the pairing token works only once", str(again))
+
+    # Doctor.
+    doctor = as_agent("booley doctor 2>&1", timeout=300)
+    egress_lines = [
+        line for line in doctor.stdout.splitlines() if any(cid in line for cid in EGRESS_CHECK_IDS)
+    ]
+    check(not egress_lines, "Doctor: no egress WARN or FAIL", "; ".join(egress_lines))
+    check("✗ failed     0" in doctor.stdout, "Doctor: no FAIL")
+    check(as_agent("! grep -q unproxied .booley/config/doctor-waivers.toml").returncode == 0,
+          "no unproxied waiver in doctor-waivers.toml")
+
+    # Secrets never reach the platform log.
+    logs = run("docker", "logs", CONTAINER)
+    log_text = logs.stdout + logs.stderr
+    for name, value in (("pairing token", token), ("gateway token", doc["gateway_token"]),
+                        ("callback secret", doc["callback_secret"])):
+        check(value not in log_text, f"no {name} in the container's stdout or stderr")
+    check("token=" not in log_text, "no pairing link in the container's stdout or stderr")
+
+    print(f"\n{failures} failed check(s)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    sys.exit(main(sys.argv[1]))
