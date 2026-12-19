@@ -79,9 +79,9 @@ setup on your side. It differs from a local run in three ways:
   gateway, so you need no account or key. Your prompts go to OpenAI through
   the gateway.
 - **Time.** A session has a time limit and ends early after a stretch with no
-  activity. Click **Session clock** in the thread details panel to see the
-  time left; it warns you before the end. When it ends, the machine and
-  everything in it are wiped.
+  activity. Click **Session clock** in the thread details panel (the list
+  button at the top of the thread) to see the time left; it warns you before
+  the end. When it ends, the machine and everything in it are wiped.
 - **Own key.** To use your own Anthropic or OpenAI API key instead, run
   `booley-demo-own-key` in a T3 Code terminal and read its notice first.
   Signing in with a Claude plan or ChatGPT is not available.
@@ -109,9 +109,10 @@ In a T3 Code thread on the main checkout, try these, one at a time:
 > Synthesize synth_core and report its area and maximum clock frequency.
 
 The agent runs Booley Flows for each request, so the answers come from real
-tool runs rather than guesses. It reads the waveform itself with `bwave`;
-Booley has no waveform viewer for now. To see the runs as they happen, open
-the thread details panel (the list button at the top of the thread) and run
+tool runs rather than guesses. It reads the waveform itself with `bwave`; ask
+it to show you the signals and it opens a waveform view in the preview panel.
+To see the runs as they happen, open the thread details panel (the list button
+at the top of the thread) and run
 **Booley Dashboard** from its project scripts; in a hosted session it is in
 the menu next to **Session clock**.
 
@@ -138,9 +139,8 @@ it, post-setup hook included. Then ask:
 
 The agent works on its own: it writes the RTL, firmware test and testbench,
 runs the Flows, and fixes what they find. When a bound is unmet, it fixes the
-design and measures again. Expect about half an hour of your own ChatGPT or
-Claude plan's usage.
-<!-- TODO(#4982): replace "half an hour" with the measured 0.5.0 run time. -->
+design and measures again. It took about 10 minutes in our test of the hosted
+demo; a local run uses your own ChatGPT or Claude plan.
 
 Follow along on the Booley Dashboard: pick the thread's worktree to see every
 Flow run, and the `J-MEAS` Job while a measurement runs.
