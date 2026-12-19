@@ -32,6 +32,14 @@ done
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 log() { echo "deploy: $*" >&2; }
+booted_since_deploy() {
+  fly machine list --app "$1" --json | python3 -c '
+import json, sys
+m = next(m for m in json.load(sys.stdin) if m["id"] == sys.argv[1])
+events = sorted(m.get("events") or [], key=lambda e: e["timestamp"])
+deployed = max((e["timestamp"] for e in events if e["type"] == "promote"), default=0)
+sys.exit(0 if any(e["status"] == "started" and e["timestamp"] > deployed for e in events) else 1)' "$2"
+}
 machine_state() {
   fly machine list --app "$1" --json | python3 -c '
 import json, sys
@@ -82,22 +90,18 @@ for i in $(seq 1 "$SLOTS"); do
     [[ $state == started || $state == stopped ]] && break
     sleep 2
   done
-  [[ $state == started ]] || fly machine start "$id" --app "$app" >/dev/null
   # Once the slot is in GATEWAY_BROKER_SLOTS, the broker's reconciler stops a
-  # Machine that holds no session, often before this sees it started. A start
-  # followed by a stop someone else made still booted the new image.
-  booted=""
+  # Machine that holds no session, sometimes a second after it started. So the
+  # boot is read from Fly's event log: a "started" event after the last
+  # "promote" (the deploy) means the new image booted, whoever stopped it.
   for _ in $(seq 1 150); do
+    booted_since_deploy "$app" "$id" && break
     state=$(machine_state "$app" "$id")
-    case $state in
-      starting | started) booted=1 ;;
-      stopping | stopped) [[ -n $booted ]] && break ;;
-    esac
-    [[ $state == started ]] && break
+    [[ $state == stopped ]] && fly machine start "$id" --app "$app" >/dev/null 2>&1 || true
     sleep 2
   done
-  [[ -n $booted ]] || { log "$app ($id) did not boot; it is $state"; exit 1; }
-  [[ $state == started ]] && fly machine stop "$id" --app "$app" >/dev/null
+  booted_since_deploy "$app" "$id" || { log "$app ($id) did not boot the new image"; exit 1; }
+  [[ $(machine_state "$app" "$id") == stopped ]] || fly machine stop "$id" --app "$app" >/dev/null
   fly machine wait "$id" --app "$app" --state stopped --wait-timeout 2m >/dev/null
   slots+=("$app:$id")
 done
