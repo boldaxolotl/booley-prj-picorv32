@@ -21,6 +21,8 @@ STATE=/run/booley-demo
 PROXY_PORT=3128
 PUBLIC_PORT=8080
 T3_PORT=3773
+# The kernel caps it at net.core.somaxconn (4096 on Fly).
+LISTEN_BACKLOG=4096
 # The gateway's host: the proxy allows it on top of the standard allowlist.
 GATEWAY_HOST=gw.booley.dev
 
@@ -50,8 +52,11 @@ drop_to booley-egress env -i PATH=/usr/bin:/bin HOME=/nonexistent \
 proxy_pid=$!
 
 log "starting the public listener on :$PUBLIC_PORT"
+# socat's default listen backlog is 5. A browser's first T3 Code load makes
+# Fly's proxy open dozens of connections at once, so a backlog that small
+# overflows and the page fails to load its modules.
 drop_to booley-fwd socat -lf /dev/null \
-  "TCP-LISTEN:$PUBLIC_PORT,fork,reuseaddr" "TCP:127.0.0.1:$T3_PORT" &
+  "TCP-LISTEN:$PUBLIC_PORT,fork,reuseaddr,backlog=$LISTEN_BACKLOG" "TCP:127.0.0.1:$T3_PORT" &
 listener_pid=$!
 
 install -d -m 0755 "$STATE"
