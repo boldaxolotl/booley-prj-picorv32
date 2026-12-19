@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Start the Sandbox's services as `agent`: Booley's registrar starts T3 Code,
+# the MCP server and the Dashboard, and sets up the Agent CLIs. The entrypoint
+# runs this after the hand-off; booley-demo-own-key runs it again, with the
+# visitor's own key, after stopping those services.
+set -uo pipefail
+cd /work
+
+# The visitor's own API key, if they set one (booley-demo-own-key). Its
+# presence makes the registrar choose it over the sponsored gateway.
+own_keys="$HOME/.booley-demo/own-keys.env"
+if [[ -r $own_keys ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$own_keys"
+  set +a
+fi
+
+status=0
+python -m booley.runtime.incontainer_git_identity_cleanup \
+  && python -m booley.harness.incontainer_register || status=$?
+
+# Booley 0.6.0's registrar gives up when `t3 project add` meets a server that
+# is still migrating its fresh database (ServerOwnsDatabaseError, exit 1; see
+# boldaxolotl/booley#7922), and every demo session starts on a fresh one.
+# Register the Project until it holds; an existing registration counts.
+for _ in $(seq 1 150); do
+  if out=$(t3 project add --base-dir "$HOME/.t3" --title picorv32 /work 2>&1) \
+     || [[ $out == *ProjectAlreadyExistsError* ]]; then
+    echo "booley-demo: the Project is registered in T3 Code" >&2
+    exit "$status"
+  fi
+  sleep 0.2
+done
+echo "booley-demo: could not register the Project in T3 Code" >&2
+exit 1

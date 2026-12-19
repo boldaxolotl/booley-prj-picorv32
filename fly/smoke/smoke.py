@@ -191,6 +191,110 @@ def reporter_checks(doc: dict) -> None:
     check(len(heartbeats()) == count, "heartbeats stop when the reporter is killed")
 
 
+def t3_server_pid() -> str:
+    return as_root("pgrep", "-u", "agent", "-of", "/opt/t3code/.* serve").stdout.strip()
+
+
+def processes_holding(value: str) -> list[str]:
+    """PIDs whose environment or command line holds *value*.
+
+    Read as each user: Docker drops CAP_SYS_PTRACE, so root cannot read another
+    user's /proc/PID/environ. A PID that no user can read is reported too.
+    """
+    script = (
+        "import os, sys\n"
+        "needle = sys.stdin.read().strip().encode()\n"
+        "me = os.getuid()\n"
+        "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+        "    try:\n"
+        "        if os.stat(f'/proc/{pid}').st_uid != me:\n"
+        "            continue\n"
+        "        data = b''.join(open(f'/proc/{pid}/{p}', 'rb').read() for p in ('environ', 'cmdline'))\n"
+        "    except FileNotFoundError:\n"
+        "        continue\n"
+        "    except OSError:\n"
+        "        print(f'unreadable:{pid}')\n"
+        "        continue\n"
+        "    if needle in data:\n"
+        "        print(pid)\n"
+    )
+    found = []
+    for user in ("0", "agent", "booley-report", "booley-egress", "booley-fwd"):
+        result = run("docker", "exec", "-i", "-u", user, CONTAINER, "python3", "-c", script,
+                     stdin=value + "\n")
+        found += result.stdout.split()
+    return found
+
+
+def own_key_checks(doc: dict, base: str, cookie: str) -> str:
+    """Switch to an own (fake) OpenAI key; returns the key."""
+    for host in ("claude.ai", "chatgpt.com", "auth.openai.com"):
+        refused = as_agent(f"curl -sS -o /dev/null --max-time 20 https://{host}/")
+        check(refused.returncode != 0, f"subscription sign-in host {host} is refused")
+
+    declined = run("docker", "exec", "-i", "-u", "agent", CONTAINER, "booley-demo-own-key",
+                   stdin="no\n")
+    check(declined.returncode != 0 and "billed to your own" in declined.stdout,
+          "own key: the notice comes first, and declining changes nothing")
+    check(as_root("test", "-e", "/run/booley-demo/agent/gateway-token").returncode == 0,
+          "own key: the sponsored token is kept after declining")
+
+    old_pid = t3_server_pid()
+    before = set(as_root("pgrep", "-u", "agent").stdout.split())
+    probe = set(as_root("pgrep", "-u", "agent", "-f", "activity_probe.py").stdout.split())
+    fake_key = "sk-proj-" + secrets.token_urlsafe(32)
+    env = [arg for pair in AGENT_ENV for arg in ("-e", pair)]
+    switched = run("docker", "exec", "-i", "-u", "agent", "-w", "/work", *env, CONTAINER,
+                   "booley-demo-own-key", stdin=f"yes\nopenai\n{fake_key}\n")
+    check(switched.returncode == 0, "own key: the switch succeeds", switched.stderr)
+    check(fake_key not in switched.stdout + switched.stderr, "own key: the key is not echoed")
+    check(as_root("test", "-e", "/run/booley-demo/agent/gateway-token").returncode != 0,
+          "own key: the sponsored token file is gone")
+
+    deadline = time.monotonic() + 90
+    new_pid = ""
+    while time.monotonic() < deadline:
+        new_pid = t3_server_pid()
+        status = 0
+        try:
+            status, _, _ = http("GET", f"{base}/")
+        except OSError:
+            pass
+        if new_pid and new_pid != old_pid and status == 200 and as_root(
+            "pgrep", "-u", "agent", "-f", "restart-sandbox|start-sandbox"
+        ).returncode != 0:
+            break
+        time.sleep(1)
+    check(bool(new_pid) and new_pid != old_pid, "own key: T3 Code restarted",
+          as_agent("cat ~/.booley-demo/restart.log").stdout[-500:])
+
+    survivors = (set(as_root("pgrep", "-u", "agent").stdout.split()) & before) - probe
+    check(not survivors, "own key: every agent process from before the switch was stopped",
+          as_root("ps", "-o", "pid,args", "-p", ",".join(survivors) or "1").stdout[-500:])
+    holders = processes_holding(doc["gateway_token"])
+    check(not holders, "own key: no process holds the sponsored token", ",".join(holders))
+    leftover = as_root("grep", "-rlF", doc["gateway_token"], "/home/agent", "/run", "/tmp", "/work")
+    check(not leftover.stdout.strip(), "own key: no file holds the sponsored token", leftover.stdout)
+    environ = as_agent(f"cat /proc/{new_pid}/environ").stdout if new_pid else ""
+    check(f"OPENAI_API_KEY={fake_key}" in environ, "own key: T3 Code runs with the visitor's key")
+    choice = as_agent("cat ~/.booley-agent-app.json 2>/dev/null").stdout
+    check("OPENAI_API_KEY" in choice and "gateway" not in choice.lower(),
+          "own key: Booley chose Codex on the visitor's key", choice[-400:])
+    codex = as_agent("cat ~/.codex/config.toml 2>/dev/null").stdout
+    check("booley_gateway" not in codex, "own key: Codex has no sponsored provider")
+    mode = as_agent("stat -c %a ~/.booley-demo/own-keys.env").stdout.strip()
+    check(mode == "600", "own key: stored readable by agent only", mode)
+
+    request = urllib.request.Request(f"{base}/api/auth/session", headers={"Cookie": cookie})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            session = json.loads(response.read())
+    except (OSError, ValueError):
+        session = {}
+    check(session.get("authenticated") is True, "own key: the browser stays signed in")
+    return fake_key
+
+
 def _last_job_state() -> bool | None:
     records = heartbeats()
     return json.loads(records[-1]["body"]).get("job_running") if records else None
@@ -287,8 +391,6 @@ def smoke(base: str) -> int:
     again, _, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": token})
     check(again >= 400, "the pairing token works only once", str(again))
 
-    reporter_checks(doc)
-
     # Doctor.
     doctor = as_agent("booley doctor 2>&1", timeout=300)
     egress_lines = [
@@ -299,6 +401,10 @@ def smoke(base: str) -> int:
     check(as_agent("! grep -q unproxied .booley/config/doctor-waivers.toml").returncode == 0,
           "no unproxied waiver in doctor-waivers.toml")
 
+    reporter_checks(doc)
+    cookie = headers.get("set-cookie", "").split(";", 1)[0]
+    fake_key = own_key_checks(doc, base, cookie)
+
     # Secrets never reach the platform log.
     logs = run("docker", "logs", CONTAINER)
     log_text = logs.stdout + logs.stderr
@@ -306,6 +412,7 @@ def smoke(base: str) -> int:
                         ("callback secret", doc["callback_secret"])):
         check(value not in log_text, f"no {name} in the container's stdout or stderr")
     check("token=" not in log_text, "no pairing link in the container's stdout or stderr")
+    check(fake_key not in log_text, "no own API key in the container's stdout or stderr")
 
     print(f"\n{failures} failed check(s)")
     return 1 if failures else 0

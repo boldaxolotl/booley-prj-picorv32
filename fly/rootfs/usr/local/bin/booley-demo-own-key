@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Switch this demo session from the sponsored model to the visitor's own API
+# key. Run it in a T3 Code terminal.
+#
+# Shows the notice and asks for consent, then reads an Anthropic or OpenAI API
+# key without echoing it. It stores the key in ~/.booley-demo/own-keys.env
+# (mode 0600; the whole Machine is wiped when the session ends), deletes the
+# session's sponsored gateway token, and restarts T3 Code, Booley's MCP server
+# and the Agent CLIs so that they use the key. No running process keeps the
+# sponsored token.
+#
+# Subscription sign-in (a Claude plan, ChatGPT) is not available in this demo:
+# its sign-in hosts are not on this Machine's egress allowlist.
+set -euo pipefail
+
+STORE_DIR="$HOME/.booley-demo"
+STORE="$STORE_DIR/own-keys.env"
+GATEWAY_TOKEN=/run/booley-demo/agent/gateway-token
+LOG="$STORE_DIR/restart.log"
+
+cat <<'EOF'
+Use your own API key in this demo session
+
+- Usage is billed to your own Anthropic or OpenAI account, not to the demo.
+- The Booley maintainer runs this Machine and can technically access it,
+  including your key, while your session runs.
+- The Machine, your key included, is wiped when the session ends.
+- Revoke the key in your Anthropic Console or OpenAI dashboard afterwards.
+- Only API keys work here. Signing in with a Claude plan or with ChatGPT is
+  not available in this demo.
+
+The sponsored model is switched off for the rest of this session, and T3 Code
+restarts. Reload the page when it says it lost the connection; your threads
+stay.
+EOF
+printf '\nType yes to continue: '
+read -r answer
+if [[ $answer != yes ]]; then
+  echo "Nothing changed."
+  exit 1
+fi
+
+printf "Which vendor's key: anthropic or openai? "
+read -r vendor
+case $vendor in
+  anthropic) var=ANTHROPIC_API_KEY; pattern='^sk-ant-[A-Za-z0-9_-]{20,300}$' ;;
+  openai) var=OPENAI_API_KEY; pattern='^sk-[A-Za-z0-9_-]{20,300}$' ;;
+  *) echo "Answer anthropic or openai. Nothing changed." >&2; exit 1 ;;
+esac
+printf 'Paste your %s API key (it is not shown): ' "$vendor"
+IFS= read -rs key
+echo
+if [[ ! $key =~ $pattern ]]; then
+  echo "That does not look like an $vendor API key. Nothing changed." >&2
+  exit 1
+fi
+
+umask 077
+mkdir -p "$STORE_DIR"
+touch "$STORE"
+grep -v "^$var=" "$STORE" >"$STORE.tmp" || true
+printf '%s=%s\n' "$var" "$key" >>"$STORE.tmp"
+mv "$STORE.tmp" "$STORE"
+unset key
+
+rm -f "$GATEWAY_TOKEN"
+echo "Saved. The sponsored model is off. Restarting T3 Code with your key..."
+
+# The restart ends this terminal with the rest of T3 Code, so it runs on its
+# own session.
+setsid /usr/local/libexec/booley-demo/restart-sandbox >"$LOG" 2>&1 </dev/null &
+disown

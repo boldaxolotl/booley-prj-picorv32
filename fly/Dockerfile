@@ -70,7 +70,8 @@ RUN git add -A \
 USER root
 COPY fly/rootfs/ /
 RUN chmod 0755 /usr/local/sbin/booley-demo-entrypoint /usr/local/bin/booley-demo-session \
-      /usr/local/libexec/booley-demo/gateway-token \
+      /usr/local/bin/booley-demo-own-key /usr/local/libexec/booley-demo/gateway-token \
+      /usr/local/libexec/booley-demo/start-sandbox /usr/local/libexec/booley-demo/restart-sandbox \
  && chmod 0644 /etc/booley-demo/egress.nft /usr/local/libexec/booley-demo/*.py \
       /usr/local/libexec/booley-demo/clock.html \
  && install -d -m 0755 /run/booley-demo

@@ -63,6 +63,22 @@ activity.
   and links to the broker's end page as the end nears. Visitors open it in
   T3 Code's preview panel.
 
+## Own API key
+
+The sponsored model (Codex through the demo gateway) is the default. A visitor
+who runs `booley-demo-own-key` in a T3 Code terminal reads the notice first:
+usage bills their own account, the maintainer can technically access the
+Machine, the Machine is wiped at the end, and they should revoke the key
+afterwards. If they type `yes`, they choose `anthropic` or `openai` and paste
+the key, which is not echoed. The key goes to `~/.booley-demo/own-keys.env`
+(mode 0600). The sponsored token file is deleted, and `restart-sandbox` stops
+T3 Code, the Agent CLIs, the MCP server and the Dashboard. `start-sandbox`
+then starts them again with the key in their environment, so Booley's
+registrar chooses the visitor's key over the gateway.
+
+Only API keys work. The proxy drops the Claude plan and ChatGPT sign-in hosts
+(`claude.ai`, `chatgpt.com`, `auth.openai.com`) from its allowlist.
+
 ## Broker commands (`booley-demo-session`, root, by Machines API exec)
 
 The contract is `booley_gateway/machine.py` in the gateway repository.
