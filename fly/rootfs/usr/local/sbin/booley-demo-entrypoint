@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# The demo Machine's entrypoint, under tini as PID 1.
+#
+# Root does only this:
+# 1. install the egress rules (egress.nft) and refuse to go on without them;
+# 2. start Booley's egress proxy on 127.0.0.1:3128 as booley-egress;
+# 3. start the public listener (0.0.0.0:8080 -> T3 Code on 127.0.0.1:3773)
+#    as booley-fwd;
+# 4. wait for the broker's hand-off (`booley-demo-session begin`);
+# 5. start the Sandbox as `agent`: no sudo, no capabilities, no new
+#    privileges. Booley's registrar starts T3 Code, registers the Project and
+#    sets up the Agent CLIs.
+# If the proxy or the listener dies, the entrypoint exits and the Machine stops.
+#
+# The broker boots each Machine once after a deploy and stops it before any
+# visitor; such a boot never gets a hand-off and only waits.
+set -euo pipefail
+
+STATE=/run/booley-demo
+PROXY_PORT=3128
+PUBLIC_PORT=8080
+T3_PORT=3773
+# The gateway's host: the proxy allows it on top of the standard allowlist.
+GATEWAY_HOST=gw.booley.dev
+
+log() { echo "booley-demo: $*" >&2; }
+
+# Run a command as an unprivileged user with nothing left to escalate with.
+drop_to() {
+  local user=$1
+  shift
+  setpriv --reuid="$user" --regid="$user" --init-groups \
+    --inh-caps=-all --bounding-set=-all --no-new-privs -- "$@"
+}
+
+log "installing egress rules"
+nft -f /etc/booley-demo/egress.nft
+# The resolvers the platform configured (Fly: fdaa::3).
+while read -r key addr _; do
+  [[ $key == nameserver ]] || continue
+  if [[ $addr == *:* ]]; then set=dns6; else set=dns4; fi
+  nft add element inet booley_demo "$set" "{ $addr }"
+done </etc/resolv.conf
+
+log "starting the egress proxy"
+drop_to booley-egress env -i PATH=/usr/bin:/bin HOME=/nonexistent \
+  PROXY_PORT="$PROXY_PORT" PROXY_ALLOWLIST="[\"$GATEWAY_HOST\"]" \
+  python3 -I /usr/local/libexec/booley-demo/egress_proxy.py &
+proxy_pid=$!
+
+log "starting the public listener on :$PUBLIC_PORT"
+drop_to booley-fwd socat -lf /dev/null \
+  "TCP-LISTEN:$PUBLIC_PORT,fork,reuseaddr" "TCP:127.0.0.1:$T3_PORT" &
+listener_pid=$!
+
+install -d -m 0755 "$STATE"
+log "waiting for the session hand-off"
+until [[ -e $STATE/handed-off ]]; do
+  if ! kill -0 "$proxy_pid" "$listener_pid" 2>/dev/null; then
+    log "a helper exited before the hand-off"
+    exit 1
+  fi
+  sleep 0.2
+done
+
+log "starting the Sandbox"
+proxy_url="http://127.0.0.1:$PROXY_PORT"
+(
+  cd /work
+  drop_to agent env HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash \
+    BOOLEY_EGRESS=proxy \
+    HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" \
+    http_proxy="$proxy_url" https_proxy="$proxy_url" \
+    NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 \
+    bash -lc 'python -m booley.runtime.incontainer_git_identity_cleanup && python -m booley.harness.incontainer_register'
+) || log "the registrar reported a problem (exit $?)"
+
+# Booley 0.6.0's registrar gives up when `t3 project add` meets a server that
+# is still migrating its fresh database (ServerOwnsDatabaseError, exit 1), and
+# every demo session starts on a fresh one. Register the Project until it
+# holds; an existing registration counts.
+registered=0
+for _ in $(seq 1 150); do
+  if out=$(drop_to agent env HOME=/home/agent \
+        t3 project add --base-dir /home/agent/.t3 --title picorv32 /work 2>&1) \
+     || [[ $out == *ProjectAlreadyExistsError* ]]; then
+    registered=1
+    break
+  fi
+  sleep 0.2
+done
+if (( registered )); then
+  log "the Project is registered in T3 Code"
+else
+  log "could not register the Project in T3 Code"
+fi
+touch "$STATE/started"
+
+# The registrar leaves T3 Code, the MCP server and the Dashboard running
+# (reparented to tini). Stay up as long as the egress helpers do.
+wait -n "$proxy_pid" "$listener_pid" || true
+log "an egress helper exited; stopping"
+exit 1

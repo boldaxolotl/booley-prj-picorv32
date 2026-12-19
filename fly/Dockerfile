@@ -1,0 +1,80 @@
+# The public demo's Fly Machine image: a hand-written Booley Sandbox that holds
+# the PicoRV32 Project, ready for one visitor.
+#
+# Build from the repository root (the overlay is copied in):
+#
+#   docker build -f fly/Dockerfile -t booley-demo-fly .
+#
+# Booley's `release.py repin-demo` rewrites the image reference on the next
+# line on every release. Keep it the only FROM that names the Sandbox Image,
+# with tag and digest, and let nothing override it.
+FROM ghcr.io/boldaxolotl/booley-sandbox-riscv:0.6.0@sha256:20b509a23aa3adde3eefad270eac89d55353db9d3c622a79609289d4e8b4f676
+
+# Upstream PicoRV32 is archived; this is its final commit.
+ARG UPSTREAM_URL=https://github.com/YosysHQ/picorv32
+ARG UPSTREAM_REF=ef203c2b0a3fb793280f5114941416c425c5b461
+
+USER root
+
+# nftables for the egress rules (Fly's kernel has no iptables owner match),
+# socat for the public listener, tini as PID 1.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nftables socat tini \
+ && rm -rf /var/lib/apt/lists/*
+
+# One unprivileged user per helper, so the egress rules can tell them apart.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin booley-egress \
+ && useradd --system --no-create-home --shell /usr/sbin/nologin booley-fwd \
+ && useradd --system --no-create-home --shell /usr/sbin/nologin booley-report
+
+# The Nangate45 data ASIC synthesis reads, where an issued Sandbox mounts it.
+RUN python3 -c 'from pathlib import Path; from booley.harness import nangate_pdk; nangate_pdk.fetch(Path("/opt/pdk"))' \
+ && chmod -R a+rX /opt/pdk
+
+# The hand-written Sandbox spec (docs/internals/HAND-WRITTEN-SPECS.md in Booley).
+# The egress variables are set by the entrypoint, so the build keeps its network.
+ENV BOOLEY_DIR=/work/.booley \
+    BOOLEY_AGENT_APP=auto \
+    BOOLEY_PRIMARY_AUTH=auto \
+    BOOLEY_CREDENTIAL_SCHEMA=1 \
+    BOOLEY_GATEWAY_URL=https://gw.booley.dev/v1 \
+    BOOLEY_GATEWAY_TOKEN_COMMAND=/usr/local/libexec/booley-demo/gateway-token \
+    BOOLEY_GATEWAY_MODEL=gpt-6-luna \
+    BOOLEY_GATEWAY_EFFORT=medium \
+    BOOLEY_COMPILER_CACHE_ROOT=/work/.booley/common/compiler-cache/ccache \
+    GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_KEY_0=user.name \
+    GIT_CONFIG_VALUE_0=Dev \
+    GIT_CONFIG_KEY_1=user.email \
+    GIT_CONFIG_VALUE_1=dev@localhost
+
+RUN install -d -o agent -g agent /work
+USER agent
+WORKDIR /work
+
+# The README's Quick start, then the steps a Sandbox start would run, so a
+# session starts in seconds: Project Initialization, the post-setup hook (it
+# builds the firmware images) and T3 Code's worktree folder.
+RUN git init -q -b booley-demo \
+ && git remote add origin "$UPSTREAM_URL" \
+ && git fetch -q --depth 1 origin "$UPSTREAM_REF" \
+ && git reset -q --hard FETCH_HEAD
+COPY --chown=agent:agent overlay/ /work/
+RUN git add -A \
+ && git commit -qm "Add the Booley demo" \
+ && booley init \
+ && python -m booley.harness.incontainer_post_setup \
+ && python3 -c 'from pathlib import Path; from booley.core.booley_dir import create_t3_worktrees_folder; create_t3_worktrees_folder(Path("/work/.booley"))' \
+ && test -z "$(git status --porcelain)"
+
+USER root
+COPY fly/rootfs/ /
+RUN chmod 0755 /usr/local/sbin/booley-demo-entrypoint /usr/local/bin/booley-demo-session \
+      /usr/local/libexec/booley-demo/gateway-token \
+ && chmod 0644 /etc/booley-demo/egress.nft /usr/local/libexec/booley-demo/*.py \
+ && install -d -m 0755 /run/booley-demo
+
+EXPOSE 8080
+# Runs as root only to install the egress rules and start the helpers, then
+# starts T3 Code and the Agent CLIs as `agent` (see the script).
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/booley-demo-entrypoint"]

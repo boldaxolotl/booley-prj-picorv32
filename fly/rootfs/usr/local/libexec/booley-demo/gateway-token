@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# BOOLEY_GATEWAY_TOKEN_COMMAND: print the session's sponsored gateway token,
+# which `booley-demo-session begin` stored. Exits 1 when there is none.
+set -euo pipefail
+token=""
+if [[ -r /run/booley-demo/gateway-token ]]; then
+  IFS= read -r token </run/booley-demo/gateway-token || true
+fi
+if [[ ! $token =~ ^bgw_[A-Za-z0-9_-]{20,}$ ]]; then
+  echo "gateway-token: this session has no sponsored token" >&2
+  exit 1
+fi
+printf '%s\n' "$token"
