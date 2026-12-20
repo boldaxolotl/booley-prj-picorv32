@@ -5,27 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Demo session</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1c1c1c; --muted: #666; --bg: #fafafa;
-          --warn-bg: #fff4d6; --warn-fg: #6b4a00; --end-bg: #fde2e2; --end-fg: #7a1010; }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #ececec; --muted: #a0a0a0; --bg: #161616;
-            --warn-bg: #3d3000; --warn-fg: #ffd970; --end-bg: #4a1414; --end-fg: #ffb3b3; }
-  }
-  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
-  #left { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  #why { color: var(--muted); }
-  .banner { margin-top: 12px; padding: 10px 12px; border-radius: 6px; }
-  .warn { background: var(--warn-bg); color: var(--warn-fg); }
-  .end { background: var(--end-bg); color: var(--end-fg); }
+  /* booley.dev's colour tokens and type (website/docs/stylesheets/datasheet.css
+     in boldaxolotl/booley). Its fonts are not on this Machine's egress
+     allowlist, so the stacks fall back to Arial Narrow, Georgia and monospace. */
+  :root { color-scheme: light dark;
+    --paper: #ffffff; --ink: #15191e; --ink-2: #4a525c; --rule-soft: #d3d9df;
+    --fill-2: #f5f7f8; --mask: #0b5a43; --ok-fill: #e2efe9;
+    --warn-fill: #fbf0d4; --warn-ink: #5c4200; --end-fill: #f6e1dc; --end-ink: #7a2414;
+    --sans: "Archivo", "Arial Narrow", Arial, sans-serif; --serif: "Literata", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace; }
+  @media (prefers-color-scheme: dark) { :root {
+    --paper: #121619; --ink: #e4e8eb; --ink-2: #a7b0b9; --rule-soft: #2f373e;
+    --fill-2: #181d21; --mask: #4fbf93; --ok-fill: #173229;
+    --warn-fill: #3a2f12; --warn-ink: #f3d27a; --end-fill: #3a201b; --end-ink: #f2b4a6; } }
+  body { margin: 0; padding: 20px 24px 32px; max-width: 44rem; background: var(--paper);
+    color: var(--ink); font: 400 16px/1.6 var(--serif); }
+  a { color: var(--mask); text-underline-offset: 2px; }
+  h1 { margin: 0; font: 600 13px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--mask); }
+  #left { margin: 6px 0 2px; font: 700 56px/1 var(--sans); font-variant-numeric: tabular-nums; }
+  #why { padding-bottom: 14px; border-bottom: 6px solid var(--mask); color: var(--ink-2);
+    font: 400 15px/1.5 var(--sans); }
+  .banner { margin-top: 16px; padding: 10px 14px; border-left: 4px solid; font: 500 15px/1.5 var(--sans); }
+  .warn { background: var(--warn-fill); color: var(--warn-ink); }
+  .end { background: var(--end-fill); color: var(--end-ink); }
+  .end a { color: inherit; font-weight: 600; }
   [hidden] { display: none; }
-  h2 { font-size: 15px; margin: 24px 0 4px; }
-  p, ul { margin: 4px 0; }
-  code { font: 13px ui-monospace, monospace; }
+  h2 { margin: 28px 0 8px; font: 700 20px/1.2 var(--sans); }
+  p { margin: 0 0 10px; }
+  code { font: 0.88em var(--mono); background: var(--fill-2); padding: 0.05em 0.3em;
+    border: 1px solid var(--rule-soft); white-space: nowrap; }
 </style>
 </head>
 <body>
-<h1>Demo session</h1>
+<h1>Booley demo session</h1>
 <div id="left">–:––</div>
 <div id="why">Waiting for the session clock…</div>
 <div id="warning" class="banner warn" hidden></div>

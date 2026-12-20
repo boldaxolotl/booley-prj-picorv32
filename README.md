@@ -95,9 +95,19 @@ T3 Code): **Files** browses and opens the project's files, and **Diff** shows
 what a thread changed against `booley-demo`. The agent's answers link the
 files and reports they mention.
 
-### 1. Ask the agent to run things
+### 1. Run things yourself, then ask the agent
 
-In a T3 Code thread on the main checkout, try these, one at a time:
+First run Booley's own commands in a T3 Code terminal (a container
+terminal), one at a time:
+
+```bash
+booley targets                          # the Project's Targets
+booley flow sim --target sim_core       # simulate the core
+booley flow synth --target synth_core   # synthesize it: area and timing
+booley cheat                            # the quick reference
+```
+
+Then, in a T3 Code thread on the main checkout, try these, one at a time:
 
 > Check the project status and explain the available Targets.
 
