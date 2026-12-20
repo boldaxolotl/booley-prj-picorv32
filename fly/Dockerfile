@@ -60,7 +60,8 @@ RUN git init -q -b booley-demo \
  && git fetch -q --depth 1 origin "$UPSTREAM_REF" \
  && git reset -q --hard FETCH_HEAD
 COPY --chown=agent:agent overlay/ /work/
-RUN git add -A \
+RUN git rm -q picorv32.core \
+ && git add -A \
  && git commit -qm "Add the Booley demo" \
  && booley init \
  && python -m booley.harness.incontainer_post_setup \
