@@ -20,7 +20,8 @@ override the base image.
 ## At build time
 
 The build runs what a Sandbox start would otherwise run: it clones PicoRV32
-at its final upstream commit, copies `overlay/` in, commits it, then runs
+at its final upstream commit, copies `overlay/` in, removes PicoRV32's own
+`picorv32.core` (the demo's cores replace it), commits it, then runs
 `booley init` and the post-setup hook (the firmware images). It also fetches
 the Nangate45 data to `/opt/pdk`. The build fails if the checkout is left dirty
 or Booley cannot load the demo's `metrics.toml`.

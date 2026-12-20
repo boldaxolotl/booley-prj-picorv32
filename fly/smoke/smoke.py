@@ -459,6 +459,10 @@ def smoke(base: str) -> int:
     again, _, _ = http("POST", f"{base}/api/auth/browser-session", {"credential": token})
     check(again >= 400, "the pairing token works only once", str(again))
 
+    targets = as_agent("booley targets 2>&1", timeout=120)
+    check("WARNING" not in targets.stdout and "sim_core" in targets.stdout,
+          "booley targets lists the demo's Targets with no warning", targets.stdout[-300:])
+
     # Doctor.
     doctor = as_agent("booley doctor 2>&1", timeout=300)
     egress_lines = [

@@ -13,9 +13,14 @@ git clone https://github.com/boldaxolotl/booley-prj-picorv32
 cd picorv32
 git switch -c booley-demo
 cp -R ../booley-prj-picorv32/overlay/. .
+git rm -q picorv32.core
 git add -A
 git commit -m "Add the Booley demo"
 ```
+
+The demo's `booley-demo-*.core` files hold its Targets. They replace
+PicoRV32's own `picorv32.core`, which FuseSoC rejects and whose Targets use
+Icarus Verilog.
 
 On Booley 0.5.x, follow
 [the `booley-0.5` README](https://github.com/boldaxolotl/booley-prj-picorv32/blob/booley-0.5/README.md)
