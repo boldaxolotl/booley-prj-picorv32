@@ -415,8 +415,9 @@ def smoke(base: str) -> int:
     policy = json.loads(as_root("cat", "/etc/t3code/policy.json").stdout or "{}")
     settings = policy.get("settings", {})
     selection = settings.get("defaultModelSelection", {}).get("value", {})
-    check(selection == {"instanceId": "codex", "model": "gpt-6-luna"},
-          "T3 Code's model picker defaults to the sponsored model", str(selection))
+    check(selection == {"instanceId": "codex", "model": "gpt-6-luna",
+                        "options": [{"id": "reasoningEffort", "value": "high"}]},
+          "T3 Code's model picker defaults to the sponsored model at high effort", str(selection))
     scripts = settings.get("defaultProjectScripts", {}).get("value", [{}])
     check(scripts[0].get("previewUrl") == "http://127.0.0.1:3790/",
           "the session clock is the Project's first action", str(scripts[:1]))
