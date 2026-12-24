@@ -44,9 +44,9 @@ ENV BOOLEY_DIR=/work/.booley \
     BOOLEY_COMPILER_CACHE_ROOT=/work/.booley/common/compiler-cache/ccache \
     GIT_CONFIG_COUNT=2 \
     GIT_CONFIG_KEY_0=user.name \
-    GIT_CONFIG_VALUE_0=Dev \
+    GIT_CONFIG_VALUE_0='Booley agent' \
     GIT_CONFIG_KEY_1=user.email \
-    GIT_CONFIG_VALUE_1=dev@localhost
+    GIT_CONFIG_VALUE_1=agent@demo.booley.dev
 
 RUN install -d -o agent -g agent /work
 USER agent
