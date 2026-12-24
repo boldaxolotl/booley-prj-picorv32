@@ -91,7 +91,7 @@ setup on your side. It differs from a local run in three ways:
   `booley-demo-own-key` in a T3 Code terminal and read its notice first.
   Signing in with a Claude plan or ChatGPT is not available.
 
-The steps below fit in one session: the main event took about 10 minutes on
+The steps below fit in one session: the main event took about 30 minutes on
 the sponsored model in our test. The project's own `README.md` is
 PicoRV32's; this page is the demo's guide, so keep it open in another tab.
 
@@ -154,7 +154,7 @@ it, post-setup hook included. Then ask:
 
 The agent works on its own: it writes the RTL, firmware test and testbench,
 runs the Flows, and fixes what they find. When a bound is unmet, it fixes the
-design and measures again. It took about 10 minutes in our test of the hosted
+design and measures again. It took about 30 minutes in our test of the hosted
 demo; a local run uses your own ChatGPT or Claude plan.
 
 Follow along on the Booley Dashboard: pick the thread's worktree to see every
@@ -163,14 +163,9 @@ Flow run, and the `J-MEAS` Job while a measurement runs.
 At the end the agent gives you the **Measurement Report**: a verdict line,
 each metric with its value and bound, and a Δ column against the base. A
 green header means every bound is met and the commit is Measured. The
-Δ column is where you check the 11% and 5%.
-
-To have the RTL checked against the ratified Zbb chapter as well, ask:
-
-> Check picorv32.v against .booley/config/specs/zbb.md.
-
-The Reviewer reports what the RTL does that the spec doesn't ask for, or
-misses, and the agent fixes the findings you choose.
+Δ column is where you check the 11% and 5%. To read its tables, open the
+report from the agent's answer and click **Show rendered markdown** in T3
+Code's file viewer.
 
 The work stays on the worktree's own branch; merging it is your call.
 
