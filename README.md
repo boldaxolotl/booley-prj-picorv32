@@ -152,8 +152,8 @@ it, post-setup hook included. Then ask:
 > 11% more cells and 5% more critical-path delay on synth_core. Measure the
 > base first, then give me a Measured Commit.
 
-The agent works on its own: it writes the RTL, firmware test and testbench,
-runs the Flows, and fixes what they find. When a bound is unmet, it fixes the
+The agent works on its own: it writes the RTL and the firmware test, runs
+the Flows, and fixes what they find. When a bound is unmet, it fixes the
 design and measures again. It took about 30 minutes in our test of the hosted
 demo; a local run uses your own ChatGPT or Claude plan.
 
@@ -164,8 +164,8 @@ At the end the agent gives you the **Measurement Report**: a verdict line,
 each metric with its value and bound, and a Δ column against the base. A
 green header means every bound is met and the commit is Measured. The
 Δ column is where you check the 11% and 5%. To read its tables, open the
-report from the agent's answer and click **Show rendered markdown** in T3
-Code's file viewer.
+report from the agent's answer and click **Show rendered markdown** (the eye
+icon) in T3 Code's file viewer.
 
 The work stays on the worktree's own branch; merging it is your call.
 

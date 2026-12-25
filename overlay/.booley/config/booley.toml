@@ -15,6 +15,12 @@ name = "picorv32"
 [agent]
 auth = "visitor"
 
+# The demo's commit author. The Fly image sets the same identity through
+# GIT_CONFIG_* in fly/Dockerfile; keep the two equal, or Doctor warns.
+[agent.git]
+name = "Booley agent"
+email = "agent@demo.booley.dev"
+
 [sandbox]
 image = "booley-sandbox-riscv"
 # Fits a 16 GB machine and leaves room for the browser and editor. PicoRV32
