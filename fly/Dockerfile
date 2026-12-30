@@ -84,6 +84,13 @@ COPY fly/t3_policy.py /tmp/t3_policy.py
 RUN python3 -I /tmp/t3_policy.py \
  && t3 policy check /etc/t3code/policy.json >/dev/null \
  && rm /tmp/t3_policy.py
+# The notice that the session ended, on T3 Code's own page: its script (from
+# fly/rootfs) and the clock the reporter publishes for it.
+RUN cd /opt/t3code/client \
+ && sed -i 's#</body>#<script src="/booley-demo-session-end.js" defer></script></body>#' index.html \
+ && test "$(grep -c 'booley-demo-session-end.js' index.html)" -eq 1 \
+ && chmod 0644 booley-demo-session-end.js \
+ && ln -s /run/booley-demo/public/clock.json booley-demo-clock.json
 RUN chmod 0755 /usr/local/sbin/booley-demo-entrypoint /usr/local/bin/booley-demo-session \
       /usr/local/bin/booley-demo-own-key /usr/local/libexec/booley-demo/gateway-token \
       /usr/local/libexec/booley-demo/start-sandbox /usr/local/libexec/booley-demo/restart-sandbox \

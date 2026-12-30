@@ -16,7 +16,8 @@ agent user (uid 1000) that:
 - Doctor reports no egress WARN or FAIL and needs no unproxied waiver;
 - against a stub broker, heartbeats arrive with the callback secret, reflect
   a simulated thread turn and a running Job, and stop when the reporter is
-  killed; the clock page shows the broker's clock.
+  killed; the clock page shows the broker's clock, and T3 Code's page can
+  read when the session ends.
 
 Exits non-zero on the first failed check and removes the container.
 """
@@ -147,7 +148,7 @@ def wait_heartbeat(predicate, timeout: float = 25) -> dict | None:
     return None
 
 
-def reporter_checks(doc: dict) -> None:
+def reporter_checks(doc: dict, base: str) -> None:
     first = wait_heartbeat(lambda body: True)
     records = heartbeats()
     check(first is not None, "heartbeats reach the broker")
@@ -207,6 +208,20 @@ def reporter_checks(doc: dict) -> None:
     check("Demo session" in page.stdout, "the clock page serves its HTML")
     check("callback_secret" not in clock.stdout and doc["callback_secret"] not in clock.stdout,
           "the clock page holds no secret")
+
+    _, _, index = http("GET", f"{base}/")
+    check('src="/booley-demo-session-end.js"' in index, "T3 Code's page loads the session-end notice")
+    _, headers, _ = http("GET", f"{base}/booley-demo-session-end.js")
+    check("javascript" in headers.get("content-type", ""), "T3 Code serves the notice's script")
+    _, _, raw = http("GET", f"{base}/booley-demo-clock.json")
+    try:
+        public = json.loads(raw)
+    except json.JSONDecodeError:
+        public = {}
+    check(public.get("end_page_url") == "https://gw.example/demo/ended/smoke"
+          and public.get("remaining_s") == 120, "the visitor's page can read the session's end", raw[:200])
+    check(set(public) == {"end_page_url", "ends_by", "remaining_s", "received_at"},
+          "the public clock holds only the fields the notice needs", raw[:200])
 
     as_root("pkill", "-f", "booley-demo/reporter.py")
     time.sleep(3)
@@ -474,7 +489,7 @@ def smoke(base: str) -> int:
     check(as_agent("! grep -q unproxied .booley/config/doctor-waivers.toml").returncode == 0,
           "no unproxied waiver in doctor-waivers.toml")
 
-    reporter_checks(doc)
+    reporter_checks(doc, base)
     cookie = headers.get("set-cookie", "").split(";", 1)[0]
     fake_keys = own_key_checks(doc, base, cookie)
 
