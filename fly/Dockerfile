@@ -8,7 +8,7 @@
 # Booley's `release.py repin-demo` rewrites the image reference on the next
 # line on every release. Keep it the only FROM that names the Sandbox Image,
 # with tag and digest, and let nothing override it.
-FROM ghcr.io/boldaxolotl/booley-sandbox-riscv:0.6.0@sha256:20b509a23aa3adde3eefad270eac89d55353db9d3c622a79609289d4e8b4f676
+FROM ghcr.io/boldaxolotl/booley-sandbox-riscv:0.6.1@sha256:8e240b8619686fa9662308988bdd6c12cb03eaf0b2aabc09957e83cfdfc4d7d8
 
 # Upstream PicoRV32 is archived; this is its final commit.
 ARG UPSTREAM_URL=https://github.com/YosysHQ/picorv32
