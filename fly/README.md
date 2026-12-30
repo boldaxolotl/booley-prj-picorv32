@@ -79,6 +79,12 @@ activity.
   `127.0.0.1:3790`. The page shows the time left and the cap and idle warnings,
   and links to the broker's end page as the end nears. Visitors open it with
   **Session clock**, which shows it in T3 Code's preview panel.
+- **Session-end notice** (`booley-demo-session-end.js`, a script the build adds
+  to T3 Code's page). When the Machine stops answering but the broker still
+  does, the visitor's open tab says the session ended and links to the broker's
+  end page. The chat stays readable behind it. It reads the end time from
+  `/booley-demo-clock.json`, which the reporter writes and T3 Code serves
+  without sign-in.
 
 ## Own API key
 
@@ -123,8 +129,8 @@ launch and after each deploy.
 After the slots pass, list them in `GATEWAY_BROKER_SLOTS` on the gateway (its
 RUNBOOK, "Demo broker") and run one session end to end: sign in, open the
 pairing link, run a Flow on the sponsored model, then leave the session idle
-and check that the broker stops the Machine and the clock page links to the end
-page.
+and check that the broker stops the Machine and T3 Code's tab says the session
+ended.
 
 ## Smoke test
 

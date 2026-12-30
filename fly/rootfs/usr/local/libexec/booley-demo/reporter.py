@@ -13,7 +13,10 @@ proxy, as `booley_gateway/machine.py` describes:
 
 It only reports: the broker decides idle and cap. It keeps the latest clock
 answer and serves it on 127.0.0.1:3790 as a page the visitor opens in T3
-Code's preview panel (`/`) and as JSON (`/clock.json`).
+Code's preview panel (`/`) and as JSON (`/clock.json`). It also writes the
+fields the visitor's T3 Code page needs to notice the session's end
+(booley-demo-session-end.js) to PUBLIC_CLOCK. T3 Code serves that file to
+anyone who knows the slot's hostname, so nothing else goes in it.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ from pathlib import Path
 
 CONFIG = Path("/run/booley-demo/reporter.json")
 ACTIVITY = Path("/run/booley-demo/activity/last")
+PUBLIC_CLOCK = Path("/run/booley-demo/public/clock.json")
+PUBLIC_FIELDS = ("end_page_url", "ends_by", "remaining_s", "received_at")
 PAGE = Path(__file__).with_name("clock.html")
 HEARTBEAT_PATH = "/heartbeat"
 DEFAULT_INTERVAL_S = 30
@@ -117,6 +122,16 @@ def post(config: dict, body: dict) -> tuple[int, dict | None]:
         return exc.code, None
 
 
+def publish(answer: dict) -> None:
+    """Write the clock's PUBLIC_FIELDS for the visitor's page, atomically."""
+    tmp = PUBLIC_CLOCK.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps({key: answer.get(key) for key in PUBLIC_FIELDS}))
+        tmp.replace(PUBLIC_CLOCK)
+    except OSError as exc:
+        log(f"public clock not written: {type(exc).__name__}")
+
+
 def heartbeat_loop(config: dict) -> None:
     interval = DEFAULT_INTERVAL_S
     while True:
@@ -135,6 +150,7 @@ def heartbeat_loop(config: dict) -> None:
             with clock_lock:
                 clock.clear()
                 clock.update(answer, status="live", received_at=time.time())
+            publish(clock)
             reported = answer.get("heartbeat_interval_s")
             if isinstance(reported, int) and 1 <= reported <= 300:
                 interval = reported

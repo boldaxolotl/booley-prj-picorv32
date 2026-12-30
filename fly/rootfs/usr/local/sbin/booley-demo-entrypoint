@@ -74,6 +74,7 @@ proxy_url="http://127.0.0.1:$PROXY_PORT"
 # The reporter heartbeats from the hand-off on; the broker owns idle and cap.
 log "starting the activity reporter"
 install -d -o agent -g agent -m 0755 "$STATE/activity"
+install -d -o booley-report -g booley-report -m 0755 "$STATE/public"
 drop_to booley-report env -i PATH=/usr/bin:/bin HOME=/nonexistent \
   HTTPS_PROXY="$proxy_url" https_proxy="$proxy_url" \
   NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 \
